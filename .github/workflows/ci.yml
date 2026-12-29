@@ -4,6 +4,14 @@ on:
   push:
   pull_request:
 
+# The default detector is a pretrained segmentation model whose weights are not in
+# this repository: they are downloaded once and checked against a pinned SHA-256.
+# The cache key below is that hash, so a changed model busts the cache instead of
+# serving stale weights, and a cache hit still has to pass the same hash check in
+# `ensure_weights` before anything runs.
+env:
+  MODEL_CACHE_KEY: woundvision-v6-stage1-e4f80670907a62e6
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -16,15 +24,69 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
+      - name: Cache the segmentation weights
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/wound_bandage/models
+          key: ${{ env.MODEL_CACHE_KEY }}
       - name: Install
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
           pip install -e .
+      - name: Fetch the segmentation weights
+        # Deliberately its own step: if the download or the hash check fails, the job
+        # fails here with the reason, instead of the real-model test skipping quietly
+        # and the suite passing without ever exercising the shipped detector.
+        run: |
+          python -c "
+          from wound_bandage.config import OnnxConfig
+          from wound_bandage.detect_onnx import ensure_weights, MODEL
+          path = ensure_weights(OnnxConfig())
+          print(f'{MODEL.name}: {path} ({path.stat().st_size} bytes)')
+          "
       - name: Tests
         run: pytest
-      - name: End-to-end on a drawn arm
+      - name: End-to-end on a real photograph, with assertions
+        # A committed photograph the detector does detect. The assertions are about
+        # the answer, not about a file existing: the mask has to land on the marked
+        # wound, the dressing has to cover it, and the seam has to be a seam.
+        run: |
+          bandage place --image samples/licensed/04_lower_leg_red_ulcer.jpg \
+              --out outputs/ci --label real
+          python - <<'PY'
+          import json
+          import cv2
+          import numpy as np
+
+          metrics = json.load(open("outputs/ci/real/metrics.json"))
+          assert metrics["detector"].startswith("onnx:"), metrics["detector"]
+
+          mask = cv2.imread("samples/licensed/masks/04_lower_leg_red_ulcer.jpg", 0)
+          mask = mask > 127
+          height, width = mask.shape
+          size = metrics["image_size"]
+          if (width, height) != tuple(size):
+              mask = cv2.resize(
+                  mask.astype(np.uint8), tuple(size), interpolation=cv2.INTER_NEAREST
+              ) > 0
+          x, y = metrics["wound_center"]
+          assert mask[int(y), int(x)], "the wound centre is outside the marked wound"
+
+          values = metrics["metrics"]
+          assert values["exposed_fraction"] < 0.20, values["exposed_fraction"]
+          assert values["coverage_index"] < 1.0, values["coverage_index"]
+          realism = metrics["realism"]
+          assert 1.0 < realism["boundary_gradient_ratio"] < 4.0, realism
+          print("end to end:", metrics["detector"], values, realism)
+          PY
+      - name: End-to-end on a drawn arm, with the colour detector
+        # The drawn arm is what the classical detector was built for. The pretrained
+        # model has never seen a cartoon arm and correctly reports nothing on one, so
+        # this step pins --detector color and says why rather than asserting a
+        # behaviour the shipped detector does not have.
         run: |
           bandage synthetic --out outputs/synthetic_arm.png
-          bandage place --image outputs/synthetic_arm.png --out outputs/ci --label synthetic
+          bandage place --detector color --image outputs/synthetic_arm.png \
+              --out outputs/ci --label synthetic
           test -s outputs/ci/synthetic/compare.png
