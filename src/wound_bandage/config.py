@@ -73,6 +73,11 @@ class DetectionConfig:
     skin_dilate_px: int = 9
     # The pretrained segmentation model (default path).
     onnx: OnnxConfig = field(default_factory=OnnxConfig)
+    # Seeded mode: one or more points on the wound, in image pixels, and an optional
+    # radius estimate. Empty means automatic detection, which is the default. With a
+    # seed the boundary is found in a crop around it (see wound_bandage.seed).
+    seed_points: tuple[tuple[float, float], ...] = ()
+    seed_radius_px: float = 0.0
 
 
 @dataclass(frozen=True)

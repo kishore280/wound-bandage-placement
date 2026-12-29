@@ -135,6 +135,29 @@ def run_placement(
     )
 
 
+def _seeds_at_output_scale(
+    settings: Settings, full_shape: tuple[int, ...], image_shape: tuple[int, ...]
+) -> Settings:
+    """Seed points are given in the photograph's own pixels, as a user would click them.
+
+    The pipeline works on a downscaled copy, so the points travel with it: a seed
+    read off a 1600px photo must not land 200px away after a 1400px downscale.
+    """
+    seeds = settings.detection.seed_points
+    if not seeds or full_shape[:2] == image_shape[:2]:
+        return settings
+    from dataclasses import replace
+
+    scale = image_shape[1] / float(full_shape[1])
+    return settings.with_overrides(
+        detection=replace(
+            settings.detection,
+            seed_points=tuple((x * scale, y * scale) for x, y in seeds),
+            seed_radius_px=settings.detection.seed_radius_px * scale,
+        )
+    )
+
+
 def _mask_overlay(result: PlacementResult) -> np.ndarray:
     """Original with the wound tinted red and the band-aid footprint outlined."""
     overlay = result.original.astype(np.float32)
@@ -171,6 +194,7 @@ def process_file(
     name = label or path.stem
     full = load_image(path)
     image = downscale(full, settings.output_long_side)
+    settings = _seeds_at_output_scale(settings, full.shape, image.shape)
     result = run_placement(image, settings)
 
     target = Path(out_dir) / name

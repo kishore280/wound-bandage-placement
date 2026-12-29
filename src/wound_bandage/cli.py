@@ -123,6 +123,21 @@ def _add_shared_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--feather-blur", type=float, default=2.4)
     parser.add_argument("--no-shadow", action="store_true")
     parser.add_argument("--no-grain", action="store_true")
+    parser.add_argument(
+        "--point",
+        action="append",
+        default=None,
+        metavar="X,Y",
+        help="seed the wound at these image pixels instead of detecting it "
+        "automatically; repeatable. Automatic detection is the default",
+    )
+    parser.add_argument(
+        "--radius",
+        type=float,
+        default=0.0,
+        help="with --point, the wound's rough radius in pixels (default: 3%% of the "
+        "short side)",
+    )
     parser.add_argument("--poisson", action="store_true", help="add a Poisson blend on top")
     parser.add_argument("--json", action="store_true", help="print a machine-readable summary")
 
@@ -133,10 +148,24 @@ def settings_from_args(args: argparse.Namespace) -> Settings:
     # display-scale numbers alone are what let earlier rounds pass while the image
     # failed.
     base = Settings(output_long_side=args.output_long_side, native_metrics=True)
+    seeds: tuple[tuple[float, float], ...] = ()
+    if getattr(args, "point", None):
+        parsed = []
+        for item in args.point:
+            try:
+                x_text, y_text = item.split(",")
+                parsed.append((float(x_text), float(y_text)))
+            except ValueError as error:
+                raise BandageError(
+                    f"--point wants X,Y in image pixels, got {item!r}"
+                ) from error
+        seeds = tuple(parsed)
     return base.with_overrides(
         detection=replace(
             base.detection,
             mode=args.detector,
+            seed_points=seeds,
+            seed_radius_px=getattr(args, "radius", 0.0),
             min_score=args.min_score,
             threshold_sigma=args.threshold_sigma,
             darkness_weight=args.darkness_weight,

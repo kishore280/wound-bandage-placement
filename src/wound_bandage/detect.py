@@ -17,6 +17,7 @@ from .config import Settings
 from .detect_color import Detection, Diagnosis, detect_wound, diagnose_wound
 from .detect_onnx import detect_wound_onnx, diagnose_wound_onnx
 from .errors import BandageError
+from .seed import detect_wound_seeded
 
 __all__ = ["detect", "diagnose"]
 
@@ -24,6 +25,15 @@ __all__ = ["detect", "diagnose"]
 def detect(image, settings: Settings) -> Detection:
     """Find the wound with the configured detector, or raise with the reason."""
     mode = settings.detection.mode
+    if settings.detection.seed_points:
+        # A tap beats guessing: the seed says where, the model says how big.
+        return detect_wound_seeded(
+            image,
+            settings.detection.seed_points,
+            settings.detection.seed_radius_px,
+            settings.detection,
+            settings.gates,
+        )
     if mode == "onnx":
         return detect_wound_onnx(image, settings.detection, settings.gates)
     if mode == "color":
