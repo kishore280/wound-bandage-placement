@@ -1,0 +1,38 @@
+{
+  "sample": "finger_abrasion",
+  "source": "samples/real_world/finger_abrasion.jpg",
+  "detector": "onnx:woundtrace",
+  "image_size": [
+    1400,
+    1050
+  ],
+  "wound_center": [
+    679.1,
+    514.4
+  ],
+  "wound_length_px": 261.8,
+  "wound_width_px": 198.7,
+  "wound_angle_deg": 4.2,
+  "bandage_length_px": 289.1,
+  "bandage_width_px": 346.3,
+  "bandage_angle_deg": 85.0,
+  "metrics": {
+    "wound_px": 39713,
+    "exposed_px": 220,
+    "over_px": 30655,
+    "covered_px": 39493,
+    "exposed_fraction": 0.005539747689673406,
+    "over_fraction": 0.7719134792133558,
+    "coverage_index": 0.788532722282376
+  },
+  "realism": {
+    "seam_delta_e00": 17.030981130413217,
+    "boundary_gradient_ratio": 2.5099618434906006,
+    "noise_sigma_ratio": 1.1714721647233681
+  },
+  "warnings": [
+    "band-aid shrunk to stay on the arm (only 92% of it was on skin)",
+    "band-aid shrunk to stay on the arm (only 95% of it was on skin)",
+    "wrapped perpendicularly across narrow limb at 85 deg (cross-section 219px)"
+  ]
+}

@@ -371,7 +371,7 @@ def assert_plausible(mask: np.ndarray, gates: GateConfig) -> None:
         if largest < 0.75 * pixels:
             raise ImplausibleMaskError(
                 f"the segmentation model marked {count - 1} separate regions and the "
-                "largest holds only {largest / pixels:.0%} of the marked area, so it "
+                f"largest holds only {largest / pixels:.0%} of the marked area, so it "
                 "is not describing one wound"
             )
 

@@ -94,16 +94,55 @@ def run_placement(
                 f"band-aid shrunk to stay on the arm (only {on_skin:.0%} of it was on skin)"
             )
 
+    light = estimate_light_direction(image.astype(np.float32) / 255.0, wound_mask)
+    depth: np.ndarray | None = None
+    try:
+        from .depth import detect_narrow_limb_wrap, estimate_depth
+
+        depth = estimate_depth(image, settings.detection.onnx)
+    except BandageError as error:
+        warnings.append(f"depth map skipped: {error}")
+
+    if depth is not None:
+        wrap = detect_narrow_limb_wrap(
+            depth, wound_mask, geometry.center, geometry.length, geometry.width
+        )
+        if wrap is not None:
+            from .geometry import rect_corners
+
+            wrap_angle, cross_span, _ = wrap
+            # Band-aid wraps across the limb silhouette: length covers the cross
+            # width plus wrap margin; width covers the wound span along the limb.
+            ys, xs = np.nonzero(wound_mask > 0)
+            rad = np.deg2rad(wrap_angle)
+            # Project wound pixels onto the wrap (length) and limb (width) axes.
+            ux, uy = np.cos(rad), np.sin(rad)
+            vx, vy = -np.sin(rad), np.cos(rad)
+            dx = xs.astype(np.float32) - geometry.center[0]
+            dy = ys.astype(np.float32) - geometry.center[1]
+            span_u = float((dx * ux + dy * uy).max() - (dx * ux + dy * uy).min())
+            span_v = float((dx * vx + dy * vy).max() - (dx * vx + dy * vy).min())
+            wrap_length = max(cross_span * 1.32, span_u * 1.35)
+            wrap_width = max(span_v * 1.28, wrap_length * 0.65)
+            # Recentre vertically on the wound's true centroid along the wrap axis.
+            wrap_placement = Placement(
+                center=geometry.center,
+                length=wrap_length,
+                width=wrap_width,
+                angle_deg=wrap_angle,
+                corners=rect_corners(geometry.center, wrap_length, wrap_width, wrap_angle),
+            )
+            placement = fit_inside(wrap_placement, image.shape, settings.placement.margin_px)
+            warnings.append(
+                f"wrapped perpendicularly across narrow limb at {wrap_angle:.0f} deg "
+                f"(cross-section {cross_span:.0f}px)"
+            )
+
     sprite = render_dressing(
         placement.length,
         placement.width,
         settings.render,
-        light_direction=light_in_sprite_frame(
-            estimate_light_direction(
-                image.astype(np.float32) / 255.0, wound_mask
-            ),
-            placement,
-        ),
+        light_direction=light_in_sprite_frame(light, placement),
         pixel_scale=max(1.0, float(max(image.shape[:2])) / 1400.0),
     )
     blend = composite(
@@ -113,10 +152,19 @@ def run_placement(
         settings.blend,
         wound_mask,
         lift=sprite.lift,
+        light=light,
+        limb_mask=detection.limb_mask,
+        depth=depth,
     )
     bandage_mask = blend.footprint
     metrics = placement_metrics(wound_mask, bandage_mask)
     ring = ring_mask(bandage_mask, max(4, int(0.12 * placement.length)), wound_mask)
+    if depth is not None:
+        from .depth import depth_foreground_mask
+
+        fg_eval = ring & (depth_foreground_mask(depth, wound_mask, margin=0.14) > 0.5)
+        if int(fg_eval.sum()) >= 64:
+            ring = fg_eval
     realism = realism_metrics(blend.image, bandage_mask, ring)
     compare = side_by_side(image, blend.image)
 

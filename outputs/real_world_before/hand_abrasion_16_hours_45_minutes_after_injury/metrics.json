@@ -1,0 +1,34 @@
+{
+  "sample": "hand_abrasion_16_hours_45_minutes_after_injury",
+  "source": "samples/real_world/hand_abrasion_16_hours_45_minutes_after_injury.jpg",
+  "detector": "onnx:woundtrace",
+  "image_size": [
+    1400,
+    1050
+  ],
+  "wound_center": [
+    693.7,
+    534.7
+  ],
+  "wound_length_px": 445.8,
+  "wound_width_px": 306.7,
+  "wound_angle_deg": 24.2,
+  "bandage_length_px": 840.0,
+  "bandage_width_px": 362.1,
+  "bandage_angle_deg": 24.2,
+  "metrics": {
+    "wound_px": 96102,
+    "exposed_px": 0,
+    "over_px": 168861,
+    "covered_px": 96102,
+    "exposed_fraction": 0.0,
+    "over_fraction": 1.757101829306362,
+    "coverage_index": 1.757101829306362
+  },
+  "realism": {
+    "seam_delta_e00": 2.5753991761093755,
+    "boundary_gradient_ratio": 1.1833382844924927,
+    "noise_sigma_ratio": 2.4001885497028623
+  },
+  "warnings": []
+}

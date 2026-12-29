@@ -1,6 +1,6 @@
 {
   "sample": "forearm_abrasion_day2",
-  "source": "/tmp/demoA/forearm_abrasion_day2.jpg",
+  "source": "samples/forearm_abrasion_day2.jpg",
   "detector": "onnx:woundtrace",
   "image_size": [
     787,
@@ -19,22 +19,22 @@
   "metrics": {
     "wound_px": 32052,
     "exposed_px": 0,
-    "over_px": 66231,
+    "over_px": 70444,
     "covered_px": 32052,
     "exposed_fraction": 0.0,
-    "over_fraction": 2.0663609135155374,
-    "coverage_index": 2.0663609135155374
+    "over_fraction": 2.1978035692000497,
+    "coverage_index": 2.1978035692000497
   },
   "realism": {
-    "seam_delta_e00": 10.596279453505192,
-    "boundary_gradient_ratio": 2.522050619125366,
-    "noise_sigma_ratio": 1.3577906162108988
+    "seam_delta_e00": 2.828367048483682,
+    "boundary_gradient_ratio": 1.6443545818328857,
+    "noise_sigma_ratio": 1.2459183754978589
   },
   "warnings": [],
   "realism_native": {
-    "seam_delta_e00": 10.926906052253335,
-    "boundary_gradient_ratio": 2.9057869911193848,
-    "noise_sigma_ratio": 1.134133032284016
+    "seam_delta_e00": 2.798731466572405,
+    "boundary_gradient_ratio": 0.7675503492355347,
+    "noise_sigma_ratio": 1.4750634228954835
   },
   "native_size": [
     1920,

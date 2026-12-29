@@ -1,6 +1,6 @@
 {
   "sample": "forearm_scratch",
-  "source": "/tmp/demoB/forearm_scratch.jpg",
+  "source": "samples/forearm_scratch.jpg",
   "detector": "onnx:woundtrace",
   "image_size": [
     1400,
@@ -17,27 +17,27 @@
   "bandage_width_px": 273.4,
   "bandage_angle_deg": 95.3,
   "metrics": {
-    "wound_px": 97694,
-    "exposed_px": 3321,
-    "over_px": 85889,
-    "covered_px": 94373,
-    "exposed_fraction": 0.03399389931827953,
-    "over_fraction": 0.8791635105533605,
-    "coverage_index": 0.9811452085081991
+    "wound_px": 98090,
+    "exposed_px": 3829,
+    "over_px": 88867,
+    "covered_px": 94261,
+    "exposed_fraction": 0.039035579569782854,
+    "over_fraction": 0.9059741054133958,
+    "coverage_index": 1.0230808441227444
   },
   "realism": {
-    "seam_delta_e00": 2.876159418201148,
-    "boundary_gradient_ratio": 1.6025935411453247,
-    "noise_sigma_ratio": 1.7340001442613542
+    "seam_delta_e00": 1.3803845989005106,
+    "boundary_gradient_ratio": 0.648841917514801,
+    "noise_sigma_ratio": 1.8687985300874237
   },
   "warnings": [
     "band-aid shrunk to stay on the arm (only 87% of it was on skin)",
     "band-aid shrunk to stay on the arm (only 92% of it was on skin)"
   ],
   "realism_native": {
-    "seam_delta_e00": 3.3021876718105334,
-    "boundary_gradient_ratio": 1.3912949562072754,
-    "noise_sigma_ratio": 1.5752208324460186
+    "seam_delta_e00": 1.6075426820153167,
+    "boundary_gradient_ratio": 0.543342113494873,
+    "noise_sigma_ratio": 1.7800287057207722
   },
   "native_size": [
     1920,

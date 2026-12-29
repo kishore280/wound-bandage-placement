@@ -237,6 +237,147 @@ def _crease_pass(
     return shade
 
 
+from pathlib import Path
+
+_PHOTO_ASSET = Path(__file__).resolve().parent / "assets" / "fabric_bandaid.png"
+_PHOTO_CACHE: np.ndarray | None = None
+
+
+def _load_photo_asset() -> np.ndarray | None:
+    """Load the bundled RGBA fabric bandage sprite, cached as float32 [0, 1]."""
+    global _PHOTO_CACHE
+    if _PHOTO_CACHE is not None:
+        return _PHOTO_CACHE
+    if not _PHOTO_ASSET.is_file():
+        return None
+    raw = cv2.imread(str(_PHOTO_ASSET), cv2.IMREAD_UNCHANGED)
+    if raw is None or raw.ndim != 3 or raw.shape[2] != 4:
+        return None
+    _PHOTO_CACHE = raw.astype(np.float32) / 255.0
+    return _PHOTO_CACHE
+
+
+def _render_photo_dressing(length_px: int, width_px: int) -> Dressing | None:
+    """Resize and de-bias the real fabric-texture bandage asset.
+
+    Preserves the authentic cotton-twill weave and subtle pressed pad contour
+    while compressing the harsh studio side-lighting (pad bevel swings from
+    L=38 to L=91) and trimming the cool grey bottom-edge tint.
+    """
+    asset = _load_photo_asset()
+    if asset is None:
+        return None
+    src_h, src_w = asset.shape[:2]
+    # Trim the cool grey bottom-edge rows inherited from the studio shadow.
+    trim = max(2, int(round(src_h * 0.025)))
+    rgb = asset[..., :3].copy()
+    alpha = asset[..., 3].copy()
+    # Neutralize studio shading and desaturate the asset's terracotta/peach cast
+    # toward muted real-world Band-Aid khaki-beige.
+    lab = cv2.cvtColor(np.clip(rgb, 0.0, 1.0), cv2.COLOR_BGR2LAB)
+    fg = alpha > 0.7
+    if fg.sum() > 64:
+        L = lab[..., 0]
+        med_L = float(np.median(L[fg]))
+        low_L = cv2.GaussianBlur(L, (0, 0), max(4.0, src_h * 0.04))
+        hf_L = L - low_L
+        low_L_flat = med_L + (low_L - med_L) * 0.28
+        lab[..., 0] = np.clip(low_L_flat + hf_L * 0.88 + 5.0, 0.0, 100.0)
+        # Shift a* (red-green) down and gently desaturate both a*/b* around 0
+        # so the strip reads as muted khaki-beige rather than salmon/orange.
+        a_ch = lab[..., 1]
+        b_ch = lab[..., 2]
+        med_b = float(np.median(b_ch[fg]))
+        low_b = b_ch < (med_b - 5.0)
+        b_ch = np.where(fg & low_b, 0.35 * b_ch + 0.65 * med_b, b_ch)
+        lab[..., 1] = np.where(fg, (a_ch - 6.8) * 0.65, a_ch)
+        lab[..., 2] = np.where(fg, b_ch * 0.86, b_ch)
+        rgb = np.clip(cv2.cvtColor(lab, cv2.COLOR_LAB2BGR), 0.0, 1.0)
+    rgba = np.dstack([rgb, alpha])
+    if src_h > 2 * trim + 8:
+        rgba = rgba[: src_h - trim, :, :]
+        edge_ramp = np.linspace(1.0, 0.0, 3, dtype=np.float32)[:, None]
+        rgba[-3:, :, 3] *= edge_ramp
+
+    # Never squash a 3.8:1 fabric strip into a ~1:1 wrap — that stretches the
+    # woven threads fat and smears the pad into a blotch.
+    ah, aw = rgba.shape[:2]
+    target_aspect = float(length_px) / max(1.0, float(width_px))
+    is_wrap = target_aspect < 1.35
+    if is_wrap:
+        # Trim the smooth antialiased top border and bottom studio shadow rows,
+        # and sample from the clean woven left wing so there is no flat peach
+        # stripe or embossed pad seam across the finger wrap.
+        y0 = int(round(ah * 0.07))
+        y1 = int(round(ah * 0.90))
+        sub = rgba[y0:y1, :, :]
+        sh = sub.shape[0]
+        crop_w = max(16, min(int(round(sh * target_aspect)), int(round(aw * 0.24))))
+        x0 = max(0, int(round(aw * 0.07)))
+        x1 = min(aw, x0 + crop_w)
+        rgba_crop = sub[:, x0:x1, :].copy()
+        rgba_crop[:, :, 3] = 1.0
+        # Keep top/bottom ends softly feathered where the wrap curves behind the limb;
+        # keep the left/right edges solid and crisp like real woven side seams.
+        rgba_crop[:, :2, 3] = np.linspace(0.0, 1.0, 2, dtype=np.float32)[None, :]
+        rgba_crop[:, -2:, 3] = np.linspace(1.0, 0.0, 2, dtype=np.float32)[None, :]
+        c_lab = cv2.cvtColor(np.clip(rgba_crop[..., :3], 0.0, 1.0), cv2.COLOR_BGR2LAB)
+        c_L = c_lab[..., 0]
+        c_med = float(np.median(c_L))
+        c_low = cv2.GaussianBlur(c_L, (0, 0), max(5.0, sh * 0.09))
+        c_lab[..., 0] = np.clip(c_med + (c_low - c_med) * 0.14 + (c_L - c_low) * 0.92, 0.0, 100.0)
+        rgba_crop[..., :3] = np.clip(cv2.cvtColor(c_lab, cv2.COLOR_LAB2BGR), 0.0, 1.0)
+        rgba = rgba_crop
+    else:
+        # On normal elongated bandages, gently lift the raised center gauze pad
+        # so it catches overhead light instead of looking recessed/muddy.
+        p_lab = cv2.cvtColor(np.clip(rgba[..., :3], 0.0, 1.0), cv2.COLOR_BGR2LAB)
+        pad_mask = np.zeros((ah, aw), np.float32)
+        pad_mask[int(ah * 0.18) : int(ah * 0.82), int(aw * 0.34) : int(aw * 0.66)] = 1.0
+        pad_mask = cv2.GaussianBlur(pad_mask, (0, 0), max(3.0, ah * 0.04))
+        p_lab[..., 0] = np.clip(p_lab[..., 0] + 3.0 * pad_mask, 0.0, 100.0)
+        rgba[..., :3] = np.clip(cv2.cvtColor(p_lab, cv2.COLOR_LAB2BGR), 0.0, 1.0)
+
+    interp = cv2.INTER_AREA if (length_px < rgba.shape[1] or width_px < rgba.shape[0]) else cv2.INTER_CUBIC
+    resized = cv2.resize(rgba, (length_px, width_px), interpolation=interp)
+
+    if is_wrap:
+        # Cylindrical wrap shading runs ALONG the strip length (top-to-bottom
+        # around the finger circumference), NOT across its flat left/right seams.
+        # Bias light upward (+0.35 rad) so the top ridge catches light while the
+        # underside drops steeply into shadow matching the real finger.
+        u = np.linspace(-1.0, 1.0, length_px, dtype=np.float32)[None, :]
+        theta = np.clip(u * 1.25, -1.35, 1.35)
+        cos_lit = np.maximum(0.0, np.cos(theta + 0.35))
+        form = 0.44 + 0.60 * np.power(cos_lit, 0.80)
+
+        # Subtle raised center gauze-pad cushion: real fabric plasters are
+        # noticeably thicker over the wound pad even when wrapped around a digit.
+        pad_h = np.zeros((width_px, length_px), np.float32)
+        pw = int(round(width_px * 0.56))
+        pl = int(round(length_px * 0.48))
+        y0p = max(0, (width_px - pw) // 2)
+        x0p = max(0, (length_px - pl) // 2)
+        r_pad = max(4, int(round(min(pw, pl) * 0.20)))
+        pad_u8 = _rounded_rect((pw, pl), r_pad)
+        pad_h[y0p : y0p + pw, x0p : x0p + pl] = pad_u8.astype(np.float32) / 255.0
+        sig_pad = max(2.5, 0.045 * float(min(width_px, length_px)))
+        pad_smooth = cv2.GaussianBlur(pad_h, (0, 0), sig_pad)
+        gx_p = cv2.Sobel(pad_smooth, cv2.CV_32F, 1, 0, ksize=3)
+        gy_p = cv2.Sobel(pad_smooth, cv2.CV_32F, 0, 1, ksize=3)
+        # Overhead-left directional pillow bevel + slight matte crown lift.
+        pillow = 1.0 + 0.045 * pad_smooth - 0.16 * gx_p - 0.09 * gy_p
+        form = form * np.clip(pillow, 0.88, 1.12)
+    else:
+        across = np.linspace(-1.0, 1.0, width_px, dtype=np.float32)[:, None]
+        form = 1.02 - 0.04 * np.abs(across) ** 1.5
+
+    resized[..., :3] = np.clip(resized[..., :3] * form[..., None], 0.0, 1.0)
+    resized[..., 3] = np.clip(resized[..., 3], 0.0, 1.0)
+    lift = np.zeros((width_px, length_px), np.float32)
+    return Dressing(sprite=resized, lift=lift)
+
+
 def render_dressing(
     length_px: int,
     width_px: int,
@@ -244,7 +385,7 @@ def render_dressing(
     light_direction: tuple[float, float] = (0.72, 0.69),
     pixel_scale: float = 1.0,
 ) -> Dressing:
-    """Draw the dressing with its long axis horizontal.
+    """Draw or load the dressing with its long axis horizontal.
 
     ``light_direction`` is the image-space direction the light comes from, already
     rotated into the strip's own frame, so the shading, the sheen and the crease
@@ -252,6 +393,10 @@ def render_dressing(
     """
     length_px = max(12, int(round(length_px)))
     width_px = max(8, int(round(width_px)))
+    if getattr(config, "style", "procedural") == "photo":
+        photo = _render_photo_dressing(length_px, width_px)
+        if photo is not None:
+            return photo
     scale = max(1, int(config.supersample))
     # A very large placement would make the supersampled buffer enormous; cap it.
     scale = max(1, min(scale, int(2600 / max(length_px, 1))))
@@ -275,35 +420,23 @@ def render_dressing(
     inside = np.abs(rows - width / 2.0) <= half_width[None, :]
     body = np.where(inside, body, 0).astype(np.uint8)
 
-    # Creases: a buckle across the strip near one end, a shorter diagonal crease
-    # in the opposite wing. Amplitude is in sprite pixels so it scales with size.
-    # A fold deep enough to see: the round-six folds were too subtle for the
-    # lifted corner to register at 1:1, which is a depth problem, not a light one.
-    amplitude = max(2.5, 0.075 * width)
+    # Gentle organic fabric tension across the strip when pressed onto skin.
+    # Kept very subtle so it never reads as stamped brackets or scars.
+    amplitude = max(0.6, 0.014 * width)
     creases = (
-        (0.18, 82.0, 0.38 * width, amplitude, 0.055, 0.13),
-        (0.74, 124.0, 0.26 * width, 0.5 * amplitude, 0.045, 0.10),
+        (0.20, 84.0, 0.34 * width, amplitude, 0.09, 0.19),
+        (0.76, 118.0, 0.24 * width, 0.45 * amplitude, 0.08, 0.16),
     )
     height, core = _crease_field(length, width, creases)
 
-    # A lifted corner at the far end: the tip curls off the skin. The mask drives
-    # the compositing shadow pass, the silhouette notch and the under-lift dark.
-    lift = np.zeros((width, length), np.float32)
-    tip_start = 0.86 * length
-    tip = np.clip((columns - tip_start) / max(1.0, length - tip_start), 0.0, 1.0) ** 1.6
-    corner = np.clip((rows - width * 0.35) / max(1.0, width * 0.65), 0.0, 1.0) ** 1.3
+    # Subtle edge lift mask (drives a faint occlusion shadow without cutting a notch).
+    tip_start = 0.89 * length
+    tip = np.clip((columns - tip_start) / max(1.0, length - tip_start), 0.0, 1.0) ** 1.8
+    corner = np.clip((rows - width * 0.45) / max(1.0, width * 0.55), 0.0, 1.0) ** 1.5
     lift = (tip[None, :] * corner).astype(np.float32)
-    height = height + lift * (0.13 * width)
+    height = height + lift * (0.025 * width)
 
-    # Silhouette notch: a fold deep enough to shade has to move the outline.
-    notch = 1.0 - 0.035 * np.clip(core.max(axis=0) / max(1e-6, core.max()), 0.0, 1.0)
-    half_width = half_width * notch
-    inside = np.abs(rows - width / 2.0) <= half_width[None, :]
-    body = np.where(inside, body, 0).astype(np.uint8)
-    # The lifted tip pulls back, so a sliver of skin shows under it.
-    body = np.where(lift > 0.86, 0, body).astype(np.uint8)
-
-    unevenness = 1.0 + 0.028 * np.sin(2.0 * np.pi * columns / length * 0.9 + 1.4)
+    unevenness = 1.0 + 0.010 * np.sin(2.0 * np.pi * columns / length * 0.9 + 1.4)
     sprite[..., 0] = config.adhesive_color[2]
     sprite[..., 1] = config.adhesive_color[1]
     sprite[..., 2] = config.adhesive_color[0]
@@ -324,37 +457,31 @@ def render_dressing(
     sprite[pad_bool, 2] = config.pad_color[0]
     sprite[pad_bool, 3] = 1.0
 
-    # ---- pad material: open-weave gauze -------------------------------------
-    # A gauze pad is a plain weave with holes you can see through, not a fine
-    # knit. The pitch is physical: 0.75 mm between thread centres, converted to
-    # output pixels through the strip's own width, so the mesh is the same size
-    # on the arm whatever the strip's size is. The reference dressing in
-    # samples/forearm_laceration.jpg measures about 0.75 mm hole pitch at 1:1,
-    # and a 4 px knit is what made the pad read as fabric rather than gauze.
+    # ---- continuous flexible-fabric backing ---------------------------------
+    # A real fabric adhesive bandage has one continuous woven cloth outer layer
+    # across the whole strip. The non-stick gauze pad sits underneath, showing
+    # only as a slightly brighter, softly raised rounded rectangle contour.
     px_per_mm = width_px / max(1e-6, float(config.strip_width_mm))
     pitch_out = float(config.weave_pitch_mm) * px_per_mm
-    pitch = pitch_out * px
+    pitch = max(2.2 * px, pitch_out * px)
     gauze, aperture = _gauze_field((width, length), pitch, config.weave_duty, seed=21)
-    # A finer octave: loose fibres lying across the threads.
-    fuzz = _gabor_noise((width, length), max(1.5, pitch * 0.22), 45.0, seed=13, spread=0.5)
+    fuzz = _gabor_noise((width, length), max(1.5, pitch * 0.28), 45.0, seed=13, spread=0.5)
     fuzz = fuzz / max(1e-6, float(fuzz.std()))
-    # Fade the mesh out where its pitch falls under about two output pixels,
-    # where it would alias into moire rather than read as gauze.
-    fade = float(np.clip((pitch_out - 2.0) / 2.0, 0.0, 1.0))
+    fade = float(np.clip((pitch_out - 1.4) / 1.8, 0.0, 1.0))
     gauze = gauze * fade
     aperture = aperture * fade
 
-    pad_height = gauze + 0.10 * fuzz * (1.0 - aperture)
-    pad_height = cv2.GaussianBlur(pad_height, (0, 0), max(0.5, 0.35 * px))
-    pad_normals = _normals(pad_height * (3.4 * px), scale=1.0)
+    fabric_height = gauze + 0.08 * fuzz * (1.0 - aperture)
+    fabric_height = cv2.GaussianBlur(fabric_height, (0, 0), max(0.5, 0.35 * px))
+    fabric_normals = _normals(fabric_height * (1.6 * px), scale=1.0)
     light_local = np.array(
-        [light_direction[0], light_direction[1], 0.55], dtype=np.float32
+        [light_direction[0], light_direction[1], 0.68], dtype=np.float32
     )
     light_local /= np.linalg.norm(light_local)
     diffuse = np.clip(
-        pad_normals[..., 0] * light_local[0]
-        + pad_normals[..., 1] * light_local[1]
-        + pad_normals[..., 2] * light_local[2],
+        fabric_normals[..., 0] * light_local[0]
+        + fabric_normals[..., 1] * light_local[1]
+        + fabric_normals[..., 2] * light_local[2],
         0.0,
         1.0,
     )
@@ -362,54 +489,46 @@ def render_dressing(
     half = light_local + view
     half /= np.linalg.norm(half)
     specular = np.clip(
-        pad_normals[..., 0] * half[0]
-        + pad_normals[..., 1] * half[1]
-        + pad_normals[..., 2] * half[2],
+        fabric_normals[..., 0] * half[0]
+        + fabric_normals[..., 1] * half[1]
+        + fabric_normals[..., 2] * half[2],
         0.0,
         1.0,
-    ) ** 26
-    # The hole in a gauze is a hole: it reads dark because it is looking into the
-    # pad, and the thread wall on the light side of it catches a little light.
+    ) ** 24
+
+    # Subtle continuous weave over the ENTIRE strip (wings + center).
     hole = aperture * config.aperture_darkness
-    albedo = (1.0 - hole) * (1.0 + 0.045 * fuzz) + 0.02
-    relief = (0.88 + 0.20 * diffuse) * albedo
-    # Gauze is matte: a strong specular on every thread reads as glitter, which
-    # is the one thing a fabric never does.
-    pad_shade = relief + 0.028 * specular * (1.0 - aperture)
-    sprite[..., :3] = np.where(
-        pad_bool[..., None], sprite[..., :3] * pad_shade[..., None], sprite[..., :3]
+    albedo = (1.0 - hole) * (1.0 + 0.022 * fuzz)
+    fabric_shade = (0.95 + 0.07 * diffuse) * albedo + 0.006 * specular * (1.0 - aperture)
+    sprite[..., :3] *= fabric_shade[..., None]
+
+    # Hidden gauze pad underneath: gentle raised pillow + slight brightness lift.
+    pad_soft = cv2.GaussianBlur(pad_region.astype(np.float32) / 255.0, (0, 0), max(2.0, 2.8 * px))
+    pad_color_bgr = np.array(
+        [config.pad_color[2], config.pad_color[1], config.pad_color[0]], dtype=np.float32
     )
+    pad_lit = pad_color_bgr[None, None, :] * fabric_shade[..., None]
+    sprite[..., :3] = sprite[..., :3] * (1.0 - 0.65 * pad_soft[..., None]) + pad_lit * (0.65 * pad_soft[..., None])
+    sprite[..., 3] = np.maximum(sprite[..., 3], pad_soft)
 
-    # The pad sits proud of the strip: a darker rim and a light top edge.
-    pad_edge = cv2.morphologyEx(pad_region, cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8))
-    sprite[pad_edge > 0, 0] = config.border_color[2]
-    sprite[pad_edge > 0, 1] = config.border_color[1]
-    sprite[pad_edge > 0, 2] = config.border_color[0]
-    top_band = np.zeros_like(pad_region)
-    top_band[pad_y0 : pad_y0 + max(1, int(px)), pad_x0 : pad_x0 + pad_length] = 255
-    top_band = cv2.bitwise_and(top_band, pad_region)
-    sprite[top_band > 0, :3] = np.clip(sprite[top_band > 0, :3] * 1.06, 0.0, 1.0)
-
-    # A thin contact shadow along the pad's border, and a shallow well inside it.
-    pad_outside = cv2.dilate(pad_region, np.ones((max(3, int(px * 2)),) * 2, np.uint8))
+    # Soft pressed cushion seam around the hidden gauze pad.
+    pad_outside = cv2.dilate(pad_region, np.ones((max(3, int(px * 3)),) * 2, np.uint8))
     pad_lip = cv2.subtract(pad_outside, pad_region)
-    pad_lip = cv2.GaussianBlur(pad_lip.astype(np.float32), (0, 0), max(1.0, px * 0.8))
-    sprite[..., :3] *= (1.0 - 0.07 * (pad_lip / 255.0))[..., None]
-    pad_inner = cv2.erode(pad_region, np.ones((max(3, int(px * 3)),) * 2, np.uint8))
+    pad_lip = cv2.GaussianBlur(pad_lip.astype(np.float32), (0, 0), max(1.6, px * 1.6))
+    sprite[..., :3] *= (1.0 - 0.055 * (pad_lip / 255.0))[..., None]
+    pad_inner = cv2.erode(pad_region, np.ones((max(3, int(px * 4)),) * 2, np.uint8))
     pad_well = cv2.subtract(pad_region, pad_inner)
-    pad_well = cv2.GaussianBlur(pad_well.astype(np.float32), (0, 0), max(1.0, px))
-    sprite[..., :3] *= (1.0 - 0.05 * (pad_well / 255.0))[..., None]
+    pad_well = cv2.GaussianBlur(pad_well.astype(np.float32), (0, 0), max(1.6, px * 1.5))
+    sprite[..., :3] *= (1.0 + 0.025 * (pad_well / 255.0))[..., None]
 
-    # ---- strip surface ------------------------------------------------------
-    # Across-width form shading, deliberately weak: a strong gradient reads as
-    # plastic, and the arm's own light carries the shading in compositing.
+    # Subtle cylindrical form shading across the strip width.
     across = np.linspace(-1.0, 1.0, width, dtype=np.float32)[:, None]
-    form = 1.02 - 0.07 * np.abs(across) ** 1.6
+    form = 1.02 - 0.06 * np.abs(across) ** 1.5
     sprite[..., :3] *= form[..., None]
 
-    # A sheen along the strip's long axis, following the arm's highlight.
-    sheen = np.exp(-((across / 0.55) ** 2))
-    sprite[..., :3] *= (1.0 + 0.035 * sheen)[..., None]
+    # Very subtle matte crown sheen.
+    sheen = np.exp(-((across / 0.65) ** 2))
+    sprite[..., :3] *= (1.0 + 0.012 * sheen)[..., None]
 
     # Non-repeating break-up over the whole strip.
     break_up = cv2.resize(
@@ -417,36 +536,35 @@ def render_dressing(
         (length, width),
         interpolation=cv2.INTER_CUBIC,
     )
-    sprite[..., :3] *= np.clip(1.0 + 0.012 * break_up[..., None], 0.94, 1.06)
+    sprite[..., :3] *= np.clip(1.0 + 0.008 * break_up[..., None], 0.96, 1.04)
 
-    # ---- perforations as geometry ------------------------------------------
+    # ---- subtle embossed breathable pores on adhesive wings ----------------
     spacing = int(max(6.0, float(config.perforation_spacing_px) * pixel_scale * px))
-    radius = max(1, int(round(0.9 * px * max(1.0, pixel_scale))))
+    radius = max(1, int(round(0.65 * px * max(1.0, pixel_scale))))
     yy, xx = np.mgrid[-radius - 1 : radius + 2, -radius - 1 : radius + 2]
     light_sign = 1.0 if light_local[0] >= 0 else -1.0
     for x in range(spacing, length - spacing, spacing):
-        if pad_x0 - spacing <= x <= pad_x0 + pad_length + spacing:
+        if pad_x0 - spacing // 2 <= x <= pad_x0 + pad_length + spacing // 2:
             continue
         for y in range(spacing, width - spacing, spacing):
             if body[y, x] == 0:
                 continue
-            # Dark rim, bright inner wall on the light side, soft core.
-            rim = (xx**2 + yy**2) <= (radius + 0.9 * px) ** 2
-            wall = ((xx - light_sign * 0.6 * px) ** 2 + (yy + 0.4 * px) ** 2) <= (
-                radius + 0.4 * px
+            rim = (xx**2 + yy**2) <= (radius + 0.7 * px) ** 2
+            wall = ((xx - light_sign * 0.4 * px) ** 2 + (yy + 0.3 * px) ** 2) <= (
+                radius + 0.3 * px
             ) ** 2
-            core_hole = (xx**2 + yy**2) <= (radius - 0.2 * px) ** 2
+            core_hole = (xx**2 + yy**2) <= (radius - 0.1 * px) ** 2
             ys = slice(y - radius - 1, y + radius + 2)
             xs = slice(x - radius - 1, x + radius + 2)
             patch = sprite[ys, xs, :3]
-            patch[rim] *= 0.86
-            patch[wall] *= 1.14
-            patch[core_hole] *= 0.90
+            patch[rim] *= 0.96
+            patch[wall] *= 1.025
+            patch[core_hole] *= 0.965
             sprite[ys, xs, :3] = np.clip(patch, 0.0, 1.0)
 
     # ---- crease shading -----------------------------------------------------
     shade = np.ones((width, length), np.float32)
-    height_scale = 0.30 * px
+    height_scale = 0.14 * px
     if np.abs(height).max() > 1e-6:
         normals = _normals(height, scale=height_scale)
         diffuse_h = np.clip(
@@ -463,18 +581,11 @@ def render_dressing(
             0.0,
             1.0,
         ) ** 30
-        shade = 0.90 + 0.16 * diffuse_h
-        shade = shade + 0.05 * specular_h
-        # Occlusion in the fold root, before the explicit crease pass.
+        shade = 0.96 + 0.06 * diffuse_h
+        shade = shade + 0.012 * specular_h
         depth = np.clip(-height / max(1e-6, np.abs(height).max()), 0.0, 1.0)
-        shade = shade * (1.0 - 0.16 * depth)
-        shade = _crease_pass(shade, height, core, light_local, px)
-        # The lifted tip catches the light on its raised face and drops into
-        # shadow right where it leaves the skin.
-        shade = shade * (1.0 + 0.0 * lift)
-        under = np.clip(np.roll(lift, int(max(1, 1.2 * px)), axis=1) - lift, 0.0, 1.0)
-        shade = shade * (1.0 - 0.45 * under)
-        shade = cv2.GaussianBlur(shade, (0, 0), max(0.5, 0.8 * px))
+        shade = shade * (1.0 - 0.04 * depth)
+        shade = cv2.GaussianBlur(shade, (0, 0), max(0.8, 1.2 * px))
         sprite[..., :3] = np.clip(sprite[..., :3] * shade[..., None], 0.0, 1.0)
 
     fine = cv2.resize(
@@ -484,10 +595,10 @@ def render_dressing(
         (length, width),
         interpolation=cv2.INTER_LINEAR,
     )
-    sprite[..., :3] *= np.clip(1.0 + 0.020 * fine[..., None], 0.9, 1.1)
+    sprite[..., :3] *= np.clip(1.0 + 0.008 * fine[..., None], 0.96, 1.04)
     grain = (
         np.random.default_rng(0)
-        .normal(0.0, 0.020, size=(width, length, 1))
+        .normal(0.0, 0.005, size=(width, length, 1))
         .astype(np.float32)
     )
     sprite[..., :3] = np.clip(sprite[..., :3] + grain * (sprite[..., 3:4] > 0), 0.0, 1.0)

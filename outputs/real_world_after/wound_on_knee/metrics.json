@@ -1,0 +1,34 @@
+{
+  "sample": "wound_on_knee",
+  "source": "samples/real_world/wound_on_knee.jpg",
+  "detector": "onnx:woundtrace",
+  "image_size": [
+    1400,
+    813
+  ],
+  "wound_center": [
+    787.5,
+    396.1
+  ],
+  "wound_length_px": 627.6,
+  "wound_width_px": 232.7,
+  "wound_angle_deg": 155.7,
+  "bandage_length_px": 950.8,
+  "bandage_width_px": 274.7,
+  "bandage_angle_deg": 155.7,
+  "metrics": {
+    "wound_px": 105974,
+    "exposed_px": 0,
+    "over_px": 102433,
+    "covered_px": 105974,
+    "exposed_fraction": 0.0,
+    "over_fraction": 0.9665861437711136,
+    "coverage_index": 0.9665861437711136
+  },
+  "realism": {
+    "seam_delta_e00": 4.4424095957059055,
+    "boundary_gradient_ratio": 0.704595148563385,
+    "noise_sigma_ratio": 1.7782443774708507
+  },
+  "warnings": []
+}

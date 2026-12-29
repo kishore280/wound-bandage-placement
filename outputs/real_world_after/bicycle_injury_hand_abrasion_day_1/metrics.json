@@ -1,0 +1,38 @@
+{
+  "sample": "bicycle_injury_hand_abrasion_day_1",
+  "source": "samples/real_world/bicycle_injury_hand_abrasion_day_1.jpg",
+  "detector": "onnx:woundtrace",
+  "image_size": [
+    1400,
+    1050
+  ],
+  "wound_center": [
+    663.4,
+    569.8
+  ],
+  "wound_length_px": 237.8,
+  "wound_width_px": 170.4,
+  "wound_angle_deg": 17.7,
+  "bandage_length_px": 342.0,
+  "bandage_width_px": 139.2,
+  "bandage_angle_deg": 17.7,
+  "metrics": {
+    "wound_px": 28876,
+    "exposed_px": 2529,
+    "over_px": 16488,
+    "covered_px": 26347,
+    "exposed_fraction": 0.087581382462945,
+    "over_fraction": 0.5709932123562821,
+    "coverage_index": 0.8337373597451171
+  },
+  "realism": {
+    "seam_delta_e00": 7.945974365534107,
+    "boundary_gradient_ratio": 0.9595198631286621,
+    "noise_sigma_ratio": 1.724099974106371
+  },
+  "warnings": [
+    "band-aid shrunk to stay on the arm (only 87% of it was on skin)",
+    "band-aid shrunk to stay on the arm (only 91% of it was on skin)",
+    "band-aid shrunk to stay on the arm (only 95% of it was on skin)"
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "sample": "abrasion_on_hand_20050906",
+  "source": "samples/real_world/abrasion_on_hand_20050906.jpg",
+  "detector": "onnx:woundtrace",
+  "image_size": [
+    1400,
+    1050
+  ],
+  "wound_center": [
+    716.6,
+    525.6
+  ],
+  "wound_length_px": 914.5,
+  "wound_width_px": 508.2,
+  "wound_angle_deg": 162.0,
+  "bandage_length_px": 980.0,
+  "bandage_width_px": 395.2,
+  "bandage_angle_deg": 162.0,
+  "metrics": {
+    "wound_px": 337283,
+    "exposed_px": 52341,
+    "over_px": 54379,
+    "covered_px": 284942,
+    "exposed_fraction": 0.15518422215172423,
+    "over_fraction": 0.16122662571193924,
+    "coverage_index": 0.6267792921671119
+  },
+  "realism": {
+    "seam_delta_e00": 4.844127906310398,
+    "boundary_gradient_ratio": 1.6195565462112427,
+    "noise_sigma_ratio": 1.3479725456544744
+  },
+  "warnings": [
+    "the limb fills the frame, so the 80 mm sizing assumption makes the dressing large: this photo is probably a close crop rather than a whole limb"
+  ]
+}

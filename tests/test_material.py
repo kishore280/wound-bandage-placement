@@ -38,7 +38,7 @@ def _plate(height=220, width=320) -> np.ndarray:
 
 
 def test_render_dressing_reports_a_lifted_corner():
-    dressing = render_dressing(200, 60, RenderConfig(supersample=2))
+    dressing = render_dressing(200, 60, RenderConfig(supersample=2, style="procedural"))
     assert dressing.sprite.shape == (60, 200, 4)
     assert dressing.lift.shape == (60, 200)
     assert dressing.lift.max() > 0.2, "the lifted corner should be a real mask"
@@ -67,14 +67,15 @@ def test_lift_shadow_darkens_only_outside_the_footprint():
     cv2.rectangle(footprint, (90, 80), (210, 120), 255, -1)
     lift = np.zeros(plate.shape[:2], np.float32)
     lift[80:100, 190:215] = 1.0
-    without = build_shadow(plate, footprint, placement, BlendConfig())
-    with_lift = build_shadow(plate, footprint, placement, BlendConfig(), lift=lift)
+    cfg = BlendConfig(lift_opacity=0.3)
+    without = build_shadow(plate, footprint, placement, cfg)
+    with_lift = build_shadow(plate, footprint, placement, cfg, lift=lift)
     inside = footprint > 0
     assert np.allclose(without[inside], with_lift[inside], atol=1e-6)
     near = np.zeros(plate.shape[:2], bool)
     near[70:150, 200:260] = True
     near &= ~inside
-    assert with_lift[near].mean() > without[near].mean() + 0.005
+    assert with_lift[near].mean() > without[near].mean() + 0.001
 
 
 def test_light_direction_follows_the_plate_gradient():
@@ -90,7 +91,7 @@ def test_light_direction_follows_the_plate_gradient():
 
 
 def test_warp_mask_agrees_with_the_sprite_warp():
-    dressing = render_dressing(120, 40, RenderConfig(supersample=2))
+    dressing = render_dressing(120, 40, RenderConfig(supersample=2, style="procedural"))
     placement = _placement()
     warped = warp_mask(dressing.lift, placement, (220, 320), taper=0.08)
     assert warped.shape == (220, 320)

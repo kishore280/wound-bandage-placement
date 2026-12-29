@@ -140,31 +140,22 @@ class PlacementConfig:
 class RenderConfig:
     """Appearance of the synthetic band-aid before it is warped onto the arm."""
 
-    pad_length_fraction: float = 0.38
-    pad_width_fraction: float = 0.70
-    adhesive_color: tuple[float, float, float] = (0.89, 0.81, 0.68)
-    pad_color: tuple[float, float, float] = (0.93, 0.89, 0.79)
-    border_color: tuple[float, float, float] = (0.72, 0.60, 0.44)
+    pad_length_fraction: float = 0.36
+    pad_width_fraction: float = 0.68
+    adhesive_color: tuple[float, float, float] = (0.85, 0.72, 0.58)
+    pad_color: tuple[float, float, float] = (0.88, 0.77, 0.64)
+    border_color: tuple[float, float, float] = (0.76, 0.63, 0.49)
     adhesive_alpha: float = 0.50
     supersample: int = 4
-    # Weave and perforation sizes are given in output pixels and converted to
-    # sprite pixels inside the renderer, so the fibre detail is the same physical
-    # size on the arm whatever the strip's size is. A 19 mm strip is about 260 px
-    # wide at the demo's output size, so 1 mm is roughly 14 px and a 0.5 mm thread
-    # pitch lands near 6-7 px: the strongest frequency the eye has, which is why
-    # the pad has to carry real fibre detail at 1:1.
-    # Gauze, not knit: 0.75 mm between thread centres is what the reference
-    # dressing in samples/forearm_laceration.jpg measures at 1:1. The pitch is
-    # physical and converted through the strip's own width, so the mesh stays the
-    # same size on the arm at any output scale.
-    weave_pitch_mm: float = 0.85
-    # Fraction of each cell the thread covers; the rest is the aperture.
-    weave_duty: float = 0.55
-    # How dark a hole reads. A hole looks into the pad, so it is much darker than
-    # the thread, and that contrast is most of what makes gauze look like gauze.
-    aperture_darkness: float = 0.52
+    # "photo" uses the bundled high-res flexible-fabric adhesive bandage PNG;
+    # "procedural" falls back to the drawn Gabor-texture renderer.
+    style: str = "photo"
+    # Physical micro-weave pitch across the continuous flexible fabric backing.
+    weave_pitch_mm: float = 0.42
+    weave_duty: float = 0.70
+    aperture_darkness: float = 0.08
     strip_width_mm: float = 19.0
-    perforation_spacing_px: float = 14.0
+    perforation_spacing_px: float = 11.0
 
 
 @dataclass(frozen=True)
@@ -177,23 +168,20 @@ class BlendConfig:
 
     match_black_level: bool = True
     match_chroma: bool = True
-    # How far the patch's chroma is pulled toward the arm's. Full transfer would
-    # tint a white pad with skin, which looks like a skin-coloured sticker.
-    chroma_strength: float = 0.72
-    luminance_clamp: tuple[float, float] = (0.60, 1.40)
-    shading_strength: float = 0.75
-    contact_opacity: float = 0.26
-    cast_opacity: float = 0.34
-    ambient_opacity: float = 0.07
-    cast_offset: float = 0.08
+    # Preserve authentic golden-khaki fabric albedo; transfer ambient illuminant gently.
+    chroma_strength: float = 0.32
+    luminance_clamp: tuple[float, float] = (0.45, 1.25)
+    shading_strength: float = 0.88
+    contact_opacity: float = 0.24
+    cast_opacity: float = 0.10
+    ambient_opacity: float = 0.03
+    cast_offset: float = 0.010
     add_grain: bool = True
-    # The photo is never as sharp as a freshly drawn sprite; softening the patch
-    # by about a pixel is the difference between "in the photo" and "on the photo".
-    soften_sigma: float = 0.6
-    feather_erode_px: int = 3
-    feather_blur_sigma: float = 3.2
-    # Shadow under the lifted corner, on top of the three usual passes.
-    lift_opacity: float = 0.55
+    soften_sigma: float = 0.35
+    # Crisp physical edge (~1px anti-aliasing) rather than a mushy airbrush fade.
+    feather_erode_px: int = 1
+    feather_blur_sigma: float = 0.9
+    lift_opacity: float = 0.0
     # Grain is a tile taken from flat skin, not white noise, so it carries the
     # sensor's own correlation; its amplitude follows a luminance curve.
     grain_tile_px: int = 64

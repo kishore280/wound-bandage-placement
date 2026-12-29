@@ -1,0 +1,36 @@
+{
+  "sample": "72_hour_old_abrasion",
+  "source": "samples/real_world/72_hour_old_abrasion.jpg",
+  "detector": "onnx:woundtrace",
+  "image_size": [
+    1400,
+    1400
+  ],
+  "wound_center": [
+    767.8,
+    612.3
+  ],
+  "wound_length_px": 585.7,
+  "wound_width_px": 378.7,
+  "wound_angle_deg": 143.5,
+  "bandage_length_px": 862.4,
+  "bandage_width_px": 316.8,
+  "bandage_angle_deg": 143.5,
+  "metrics": {
+    "wound_px": 159739,
+    "exposed_px": 15893,
+    "over_px": 99814,
+    "covered_px": 143846,
+    "exposed_fraction": 0.09949354885156411,
+    "over_fraction": 0.6248567976511684,
+    "coverage_index": 0.9233374442058608
+  },
+  "realism": {
+    "seam_delta_e00": 7.181216303897592,
+    "boundary_gradient_ratio": 0.5854171514511108,
+    "noise_sigma_ratio": 2.7548491675635494
+  },
+  "warnings": [
+    "band-aid shrunk to stay on the arm (only 97% of it was on skin)"
+  ]
+}
