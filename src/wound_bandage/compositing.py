@@ -683,6 +683,7 @@ def composite(
     ring_width = max(4, int(0.12 * placement.length))
     ring = ring_mask(footprint, ring_width, wound_mask)
     fg_mask_clip: np.ndarray | None = None
+    near_occ_mask: np.ndarray | None = None
     should_clip = is_wrap
     if depth is not None:
         from .depth import depth_foreground_mask
@@ -695,13 +696,26 @@ def composite(
         fg_ring = ring & fg_bin
         if int(fg_ring.sum()) >= 64:
             ring = fg_ring
-        # Clever overhang check: on broad limbs (knees, forearms, palms),
-        # bg_overhang is 0-12%, so rounded corners stay untouched. On fingertips
-        # sticking out into background space (e.g. cut_finger.jpg, 55.5%), trim
-        # smoothly to the foreground silhouette so the bandage never floats.
+        # Clever overhang & occluder checks grounded in depth separation:
+        # - On broad limbs (knees, forearms, palms), bg_overhang is 0-12% and
+        #   far_drop is <=0.45, so rounded corners stay untouched.
+        # - On fingertips over background space (cut_finger 55.5%, finger_cut
+        #   far_drop 0.73), trim smoothly so the bandage never floats in air.
+        # - On clothing/objects sitting closer to the camera in front of the
+        #   skin (w08_skin_scratches near_rise 0.44), tuck the bandage behind them.
         fp_bin = footprint > 0
         bg_overhang = float((fp_bin & (fg_raw < 0.25)).sum()) / max(int(fp_bin.sum()), 1)
-        should_clip = is_wrap or (bg_overhang >= 0.22)
+        if wound_mask is not None and (wound_mask > 0).any() and fp_bin.any():
+            w_med = float(np.median(depth[wound_mask > 0]))
+            far_drop = float(w_med - np.percentile(depth[fp_bin], 1))
+            near_rise = float(np.percentile(depth[fp_bin], 99) - w_med)
+            if near_rise >= 0.36:
+                occ = (depth > (w_med + 0.18)).astype(np.float32)
+                occ = cv2.morphologyEx(occ, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
+                near_occ_mask = np.clip(cv2.GaussianBlur(occ, (0, 0), 1.5), 0.0, 1.0)
+        else:
+            far_drop = 0.0
+        should_clip = is_wrap or (bg_overhang >= 0.22) or (far_drop >= 0.58)
         if should_clip:
             # Depth Anything V2's smooth silhouette ramp sits a few pixels inside
             # the true RGB limb edge. Within a narrow band just outside `fg_bin`,
@@ -851,7 +865,10 @@ def composite(
     if should_clip and fg_mask_clip is not None:
         alpha = alpha * fg_mask_clip
         footprint = (alpha > 0.25).astype(np.uint8) * 255
-    elif is_wrap and limb_mask is not None and limb_mask.any():
+    if near_occ_mask is not None:
+        alpha = alpha * (1.0 - near_occ_mask)
+        footprint = (alpha > 0.25).astype(np.uint8) * 255
+    elif not should_clip and is_wrap and limb_mask is not None and limb_mask.any():
         limb_bin = (limb_mask > 0).astype(np.uint8) * 255
         if wound_mask is not None and wound_mask.any():
             limb_bin = cv2.bitwise_or(limb_bin, (wound_mask > 0).astype(np.uint8) * 255)
@@ -903,6 +920,8 @@ def composite(
     if should_clip and fg_mask_clip is not None:
         # Shadows fall on the skin, never onto empty air/background behind a limb.
         shadow = shadow * fg_mask_clip
+    if near_occ_mask is not None:
+        shadow = shadow * (1.0 - near_occ_mask)
     if is_wrap:
         # Slightly softer contact shadow on narrow wraps so side seams stay clean.
         shadow = shadow * 0.65
