@@ -8,8 +8,13 @@ from pathlib import Path
 
 import numpy as np
 
-from .bandage import render_bandage
-from .compositing import composite, ring_mask
+from .bandage import render_dressing
+from .compositing import (
+    composite,
+    estimate_light_direction,
+    light_in_sprite_frame,
+    ring_mask,
+)
 from .config import Settings
 from .detect_color import detect_wound
 from .errors import BandageError
@@ -81,8 +86,26 @@ def run_placement(image: np.ndarray, settings: Settings) -> PlacementResult:
                 f"band-aid shrunk to stay on the arm (only {on_skin:.0%} of it was on skin)"
             )
 
-    sprite = render_bandage(placement.length, placement.width, settings.render)
-    blend = composite(image, sprite, placement, settings.blend, wound_mask)
+    sprite = render_dressing(
+        placement.length,
+        placement.width,
+        settings.render,
+        light_direction=light_in_sprite_frame(
+            estimate_light_direction(
+                image.astype(np.float32) / 255.0, wound_mask
+            ),
+            placement,
+        ),
+        pixel_scale=max(1.0, float(max(image.shape[:2])) / 1400.0),
+    )
+    blend = composite(
+        image,
+        sprite.sprite,
+        placement,
+        settings.blend,
+        wound_mask,
+        lift=sprite.lift,
+    )
     bandage_mask = blend.footprint
     metrics = placement_metrics(wound_mask, bandage_mask)
     ring = ring_mask(bandage_mask, max(4, int(0.12 * placement.length)), wound_mask)
@@ -118,6 +141,17 @@ def _mask_overlay(result: PlacementResult) -> np.ndarray:
     return np.clip(overlay, 0, 255).astype(np.uint8)
 
 
+def crop_around(
+    image: np.ndarray, centre: tuple[float, float], size: float
+) -> np.ndarray:
+    """A square crop around a point, at the image's own pixel scale (1:1)."""
+    height, width = image.shape[:2]
+    half = int(max(32, min(size, min(height, width) / 2)))
+    x0 = int(np.clip(centre[0] - half, 0, max(0, width - 2 * half)))
+    y0 = int(np.clip(centre[1] - half, 0, max(0, height - 2 * half)))
+    return image[y0 : y0 + 2 * half, x0 : x0 + 2 * half]
+
+
 def process_file(
     image_path: str | Path,
     out_dir: str | Path,
@@ -127,7 +161,8 @@ def process_file(
     """Run one photo end to end and write the comparison, the result and the mask."""
     path = Path(image_path)
     name = label or path.stem
-    image = downscale(load_image(path), settings.output_long_side)
+    full = load_image(path)
+    image = downscale(full, settings.output_long_side)
     result = run_placement(image, settings)
 
     target = Path(out_dir) / name
@@ -135,6 +170,12 @@ def process_file(
         "compare": save_image(target / "compare.png", result.compare),
         "result": save_image(target / "result.png", result.image),
         "mask": save_image(target / "mask.png", _mask_overlay(result)),
+        "crop": save_image(
+            target / "crop.png",
+            crop_around(
+                result.image, result.placement.center, 1.15 * result.placement.length
+            ),
+        ),
     }
     summary = {
         "sample": name,
@@ -152,6 +193,27 @@ def process_file(
         "realism": asdict(result.realism),
         "warnings": list(result.warnings),
     }
+    # Seam numbers at the photograph's own pixel scale. The composite is judged at
+    # 1:1, and at display size a missing weave and a soft seam both average away,
+    # which is exactly how the earlier rounds passed the numbers and failed the eye.
+    if settings.native_metrics and max(full.shape[:2]) > 1.2 * settings.output_long_side:
+        native = downscale(full, 4000)
+        try:
+            native_result = run_placement(native, settings)
+        except BandageError as error:
+            summary["realism_native"] = None
+            summary["realism_native_error"] = str(error)
+        else:
+            summary["realism_native"] = asdict(native_result.realism)
+            summary["native_size"] = [int(native.shape[1]), int(native.shape[0])]
+            written["crop_native"] = save_image(
+                target / "crop_native.png",
+                crop_around(
+                    native_result.image,
+                    native_result.placement.center,
+                    1.15 * native_result.placement.length,
+                ),
+            )
     summary_path = target / "metrics.json"
     summary_path.parent.mkdir(parents=True, exist_ok=True)
     summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")

@@ -107,10 +107,18 @@ class RenderConfig:
     pad_length_fraction: float = 0.38
     pad_width_fraction: float = 0.70
     adhesive_color: tuple[float, float, float] = (0.87, 0.77, 0.61)
-    pad_color: tuple[float, float, float] = (0.86, 0.81, 0.72)
+    pad_color: tuple[float, float, float] = (0.88, 0.82, 0.69)
     border_color: tuple[float, float, float] = (0.72, 0.60, 0.44)
     adhesive_alpha: float = 0.58
     supersample: int = 4
+    # Weave and perforation sizes are given in output pixels and converted to
+    # sprite pixels inside the renderer, so the fibre detail is the same physical
+    # size on the arm whatever the strip's size is. A 19 mm strip is about 260 px
+    # wide at the demo's output size, so 1 mm is roughly 14 px and a 0.5 mm thread
+    # pitch lands near 6-7 px: the strongest frequency the eye has, which is why
+    # the pad has to carry real fibre detail at 1:1.
+    weave_pitch_px: float = 4.2
+    perforation_spacing_px: float = 14.0
 
 
 @dataclass(frozen=True)
@@ -138,6 +146,11 @@ class BlendConfig:
     soften_sigma: float = 0.6
     feather_erode_px: int = 3
     feather_blur_sigma: float = 3.2
+    # Shadow under the lifted corner, on top of the three usual passes.
+    lift_opacity: float = 0.55
+    # Grain is a tile taken from flat skin, not white noise, so it carries the
+    # sensor's own correlation; its amplitude follows a luminance curve.
+    grain_tile_px: int = 64
     seamless_clone: bool = False
     clone_weight: float = 0.35
 
@@ -155,6 +168,10 @@ class Settings:
     # Long side of the images written to disk. Large phone photos are downscaled
     # so the demo runs in seconds; the geometry is scale invariant.
     output_long_side: int = 1400
+    # Realism numbers are measured at the photograph's own pixel scale, because
+    # 1:1 is where a composite is judged and where the seam metrics mean
+    # something. 0 disables the native pass and reports display-scale numbers.
+    native_metrics: bool = False
 
     def with_overrides(self, **sections: object) -> "Settings":
         """Return a copy with whole config sections replaced."""

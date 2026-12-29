@@ -36,28 +36,16 @@ class BlendResult:
     warnings: tuple[str, ...]
 
 
-def warp_bandage(
-    sprite: np.ndarray,
-    placement: Placement,
-    image_shape: tuple[int, int],
-    taper: float,
+def _placement_matrix(
+    placement: Placement, sprite_shape: tuple[int, int], taper: float
 ) -> np.ndarray:
-    """Perspective-warp the sprite onto the placement quad.
-
-    The far edge is pulled in by ``taper`` so the dressing follows a curved limb
-    instead of lying flat, which a plain affine rotation cannot do. A full
-    thin-plate spline would bend the edges further; the taper is enough here and
-    keeps the dependency list to numpy and OpenCV.
-    """
-    sprite_h, sprite_w = sprite.shape[:2]
+    """The homography from sprite pixels to image pixels for one placement."""
+    sprite_h, sprite_w = sprite_shape
     source = np.array(
         [[0, 0], [sprite_w, 0], [sprite_w, sprite_h], [0, sprite_h]], dtype=np.float32
     )
     centre = np.array(placement.center, dtype=np.float32)
     taper = float(np.clip(taper, 0.0, 0.45))
-    # The far edge is narrowed along the band-aid's own width only. Pulling its
-    # corners toward the centre instead would shorten the strip as well, which
-    # clips the ends of a long wound.
     theta = math.radians(placement.angle_deg)
     along = np.array([math.cos(theta), math.sin(theta)], dtype=np.float32)
     across = np.array([-math.sin(theta), math.cos(theta)], dtype=np.float32)
@@ -73,7 +61,23 @@ def warp_bandage(
         ],
         dtype=np.float32,
     )
-    matrix = cv2.getPerspectiveTransform(source, destination)
+    return cv2.getPerspectiveTransform(source, destination)
+
+
+def warp_bandage(
+    sprite: np.ndarray,
+    placement: Placement,
+    image_shape: tuple[int, int],
+    taper: float,
+) -> np.ndarray:
+    """Perspective-warp the sprite onto the placement quad.
+
+    The far edge is pulled in by ``taper`` so the dressing follows a curved limb
+    instead of lying flat, which a plain affine rotation cannot do. A full
+    thin-plate spline would bend the edges further; the taper is enough here and
+    keeps the dependency list to numpy and OpenCV.
+    """
+    matrix = _placement_matrix(placement, sprite.shape[:2], taper)
     height, width = image_shape[:2]
     return cv2.warpPerspective(
         sprite,
@@ -83,6 +87,68 @@ def warp_bandage(
         borderMode=cv2.BORDER_CONSTANT,
         borderValue=(0.0, 0.0, 0.0, 0.0),
     )
+
+
+def warp_mask(
+    mask: np.ndarray,
+    placement: Placement,
+    image_shape: tuple[int, int],
+    taper: float,
+) -> np.ndarray:
+    """Warp a single-channel sprite mask with the same homography as the sprite."""
+    matrix = _placement_matrix(placement, mask.shape[:2], taper)
+    height, width = image_shape[:2]
+    return cv2.warpPerspective(
+        mask.astype(np.float32),
+        matrix,
+        (width, height),
+        flags=cv2.INTER_LINEAR,
+        borderMode=cv2.BORDER_CONSTANT,
+        borderValue=0.0,
+    )
+
+
+def estimate_light_direction(
+    plate: np.ndarray, exclude: np.ndarray | None = None
+) -> tuple[float, float, float]:
+    """The direction the light comes from, read off the arm's own shading.
+
+    A plane is fitted to the low-frequency luminance of everything that is not
+    the dressing; its gradient points toward the lit side. The third value is the
+    vertical component: a limb is not flat, so the surface tilts toward the light
+    as well, and shading the sprite with a purely in-plane light makes it look
+    like a sticker on a table.
+    """
+    lightness = _luminance(plate)
+    height, width = lightness.shape
+    sigma = max(4.0, 0.08 * float(min(height, width)))
+    smooth = cv2.GaussianBlur(lightness, (0, 0), sigma)
+    gx = cv2.Sobel(smooth, cv2.CV_32F, 1, 0, ksize=3) / 8.0
+    gy = cv2.Sobel(smooth, cv2.CV_32F, 0, 1, ksize=3) / 8.0
+    region = np.ones((height, width), bool)
+    if exclude is not None:
+        region &= ~(cv2.dilate((exclude > 0).astype(np.uint8), np.ones((9, 9), np.uint8)) > 0)
+    if region.sum() < 64:
+        return (0.72, 0.69, 0.55)
+    dx = float(np.median(gx[region]))
+    dy = float(np.median(gy[region]))
+    norm = math.hypot(dx, dy)
+    if norm < 1e-6:
+        return (0.72, 0.69, 0.55)
+    # The gradient points toward the bright side, which is where the light is.
+    return (dx / norm, dy / norm, 0.55)
+
+
+def light_in_sprite_frame(
+    light: tuple[float, float, float], placement: Placement
+) -> tuple[float, float]:
+    """Rotate an image-space light direction into the sprite's own axes."""
+    theta = math.radians(placement.angle_deg)
+    along = np.array([math.cos(theta), math.sin(theta)], dtype=np.float32)
+    across = np.array([-math.sin(theta), math.cos(theta)], dtype=np.float32)
+    direction = np.array([light[0], light[1]], dtype=np.float32)
+    return (float(direction @ along), float(direction @ across))
+
 
 
 def feathered_alpha(footprint: np.ndarray, config: BlendConfig) -> np.ndarray:
@@ -211,8 +277,17 @@ def build_shadow(
     footprint: np.ndarray,
     placement: Placement,
     config: BlendConfig,
+    lift: np.ndarray | None = None,
 ) -> np.ndarray:
-    """Three passes: a tight contact shadow, a cast shadow and a wide ambient pass."""
+    """Three passes plus a lift pass: contact, cast, ambient, and under the lifted corner.
+
+    ``lift`` is the warped lifted-corner mask. A corner that has come off the skin
+    throws its own tight shadow onto the skin underneath, and that shadow is the
+    cue that says pressed on rather than printed (Mamassian et al. 1998: a cast
+    shadow anchors an object to a surface). It belongs here, in the light pass,
+    rather than painted into the sprite, so it falls on the arm in the same
+    direction as everything else.
+    """
     height, width = plate.shape[:2]
     offset = max(1.0, config.cast_offset * placement.length)
     # Light from the upper left, so everything falls to the lower right.
@@ -241,7 +316,90 @@ def build_shadow(
         * (1.0 - config.cast_opacity * cast)
         * (1.0 - config.ambient_opacity * ambient)
     )
+
+    if lift is not None and float(lift.max()) > 1e-3 and config.lift_opacity > 0:
+        # Tight and dark, only a few pixels from the lifted edge, then it fades.
+        lifted = np.clip(lift, 0.0, 1.0)
+        shift = max(1.0, 0.012 * placement.length)
+        matrix = np.float32([[1, 0, direction[0] * shift], [0, 1, direction[1] * shift]])
+        below = cv2.warpAffine(lifted, matrix, (width, height))
+        below = cv2.GaussianBlur(below, (0, 0), max(0.8, 0.01 * placement.length))
+        # Only outside the dressing: the shadow falls on the skin.
+        below = below * (1.0 - np.clip(footprint / 255.0, 0.0, 1.0))
+        below = below * np.clip(1.0 - distance / max(1.0, 0.9 * shift + 6.0), 0.0, 1.0)
+        combined = 1.0 - (1.0 - combined) * (1.0 - config.lift_opacity * below)
+
     return np.clip(combined, 0.0, 1.0)
+
+
+def _grain_source(plate: np.ndarray, ring: np.ndarray, size: int) -> np.ndarray | None:
+    """A grain tile lifted from the flattest patch of skin in the plate.
+
+    Real grain is not white noise: it carries demosaic and in-camera sharpening
+    correlation, and that correlation is what makes two images read as the same
+    camera. High-passing a flat patch of the arm and reusing the result, the way
+    AV1's film-grain synthesis does with its template, keeps it.
+    """
+    values = _luminance(plate)
+    residual = values - cv2.GaussianBlur(values, (0, 0), 1.5)
+    energy = cv2.blur(residual * residual, (size, size))
+    ring_u8 = (ring > 0).astype(np.uint8)
+    # Only positions where the whole tile sits inside the ring.
+    valid = cv2.erode(ring_u8, np.ones((size, size), np.uint8)) > 0
+    if valid.sum() < 16:
+        return None
+    score = np.where(valid, energy, np.inf)
+    cy, cx = np.unravel_index(int(np.argmin(score)), score.shape)
+    y0 = int(np.clip(cy - size // 2, 0, max(0, residual.shape[0] - size)))
+    x0 = int(np.clip(cx - size // 2, 0, max(0, residual.shape[1] - size)))
+    tile = residual[y0 : y0 + size, x0 : x0 + size].astype(np.float32)
+    spread = float(tile.std())
+    if spread < 1e-5:
+        return None
+    return (tile - tile.mean()) / spread
+
+
+def _grain_amplitude(values: np.ndarray, residual: np.ndarray, ring: np.ndarray) -> tuple[float, float]:
+    """Fit grain amplitude against luminance from the ring, in three bands.
+
+    Sensor noise is Poissonian plus a read floor, so after the tone curve the
+    grain amplitude is a smooth function of output luminance rather than a
+    constant. Two or three bands are enough to fit a line.
+    """
+    lit = values[ring]
+    noise = residual[ring]
+    if lit.size < 64:
+        return (0.0, 0.0)
+    edges = np.percentile(lit, [33.3, 66.7])
+    bands = [lit <= edges[0], (lit > edges[0]) & (lit <= edges[1]), lit > edges[1]]
+    xs: list[float] = []
+    ys: list[float] = []
+    for band in bands:
+        if int(band.sum()) < 16:
+            continue
+        xs.append(float(lit[band].mean()))
+        ys.append(float(noise[band].std()))
+    if len(xs) < 2:
+        return (float(noise.std()), 0.0)
+    slope, intercept = np.polyfit(np.array(xs), np.array(ys), 1)
+    return (float(max(0.0, intercept)), float(max(0.0, slope)))
+
+
+def _tile_noise(shape: tuple[int, int], tile: np.ndarray, seed: int) -> np.ndarray:
+    """Cover ``shape`` with random offsets of ``tile``, so no repeat is visible."""
+    height, width = shape
+    th, tw = tile.shape
+    out = np.zeros(shape, np.float32)
+    rng = np.random.default_rng(seed)
+    for y in range(0, height, th):
+        for x in range(0, width, tw):
+            dy = int(rng.integers(0, th))
+            dx = int(rng.integers(0, tw))
+            block = np.roll(np.roll(tile, -dy, axis=0), -dx, axis=1)
+            h = min(th, height - y)
+            w = min(tw, width - x)
+            out[y : y + h, x : x + w] = block[:h, :w]
+    return out
 
 
 def add_grain(
@@ -250,8 +408,9 @@ def add_grain(
     footprint: np.ndarray,
     ring: np.ndarray,
     seed: int = 0,
+    tile_px: int = 64,
 ) -> np.ndarray:
-    """Add noise at the plate's own level, so the patch is not cleaner than the photo."""
+    """Add grain at the plate's own level and correlation, shaped by luminance."""
     if ring.sum() < 32:
         return patch
     values = _luminance(plate)
@@ -259,11 +418,17 @@ def add_grain(
     sigma = float(residual[ring].std())
     if sigma <= 1e-4:
         return patch
-    noise = np.random.default_rng(seed).normal(0.0, 1.0, patch.shape[:2]).astype(np.float32)
-    # Grain amplitude is not constant with brightness: a sensor is noisier in the
-    # shadows, so the noise is scaled by the patch's own local luminance.
     local = cv2.cvtColor(np.clip(patch, 0.0, 1.0), cv2.COLOR_BGR2LAB)[..., 0] / 100.0
-    amplitude = sigma * (0.5 + local)
+    tile = _grain_source(plate, ring, max(16, int(tile_px)))
+    if tile is None:
+        noise = np.random.default_rng(seed).normal(0.0, 1.0, patch.shape[:2]).astype(np.float32)
+        amplitude = sigma * (0.5 + local)
+        return np.clip(
+            patch + (noise * amplitude)[..., None] * (footprint > 0)[..., None], 0.0, 1.0
+        )
+    noise = _tile_noise(patch.shape[:2], tile, seed)
+    intercept, slope = _grain_amplitude(values, residual, ring)
+    amplitude = np.clip(intercept + slope * local, 0.15 * sigma, 2.5 * sigma)
     return np.clip(
         patch + (noise * amplitude)[..., None] * (footprint > 0)[..., None], 0.0, 1.0
     )
@@ -306,10 +471,19 @@ def composite(
     placement: Placement,
     config: BlendConfig,
     wound_mask: np.ndarray | None = None,
+    lift: np.ndarray | None = None,
+    light: tuple[float, float, float] | None = None,
 ) -> BlendResult:
-    """Warp, match and blend the sprite onto ``image``; returns a new image."""
+    """Warp, match and blend the sprite onto ``image``; returns a new image.
+
+    ``lift`` is the sprite's lifted-corner mask; its shadow is thrown onto the
+    skin in :func:`build_shadow` rather than painted into the sprite.
+    """
     plate = image.astype(np.float32) / 255.0
     warped = warp_bandage(sprite, placement, image.shape, taper=0.08)
+    warped_lift = (
+        warp_mask(lift, placement, image.shape, taper=0.08) if lift is not None else None
+    )
     footprint = (warped[..., 3] > 0.02).astype(np.uint8) * 255
     if footprint.sum() == 0:
         raise BandageError("the band-aid warped to nothing; the placement is degenerate")
@@ -330,13 +504,15 @@ def composite(
         patch = match_black_level(patch, plate, footprint, ring)
     patch = match_chroma(patch, plate, footprint, ring, config)
     patch = match_luminance(patch, plate, footprint, config)
+    # Grain goes on after every resample, blur and colour operation, because each
+    # of those would otherwise smear it into something smoother than the plate.
     if config.add_grain:
-        patch = add_grain(patch, plate, footprint, ring)
+        patch = add_grain(patch, plate, footprint, ring, tile_px=config.grain_tile_px)
     patch = edge_extend(patch, footprint)
 
     alpha = feathered_alpha(footprint, config)
 
-    shadow = build_shadow(plate, footprint, placement, config)
+    shadow = build_shadow(plate, footprint, placement, config, lift=warped_lift)
     shadow_colour = _shadow_colour(plate, ring)
     base = plate * (1.0 - shadow[..., None]) + shadow_colour * shadow[..., None]
 

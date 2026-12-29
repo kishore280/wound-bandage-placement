@@ -222,7 +222,11 @@ def realism_metrics(
         gradient_ratio = float(magnitude[boundary].mean() / inside) if inside > 1e-6 else 0.0
 
     residual = lightness - cv2.GaussianBlur(lightness, (0, 0), 1.5)
-    patch_sigma = _sigma(residual[inner]) if inner.sum() >= 16 else 0.0
+    # Grain is measured on the smooth part of the patch only. The pad carries real
+    # fibre texture now, and a plain residual over the whole footprint would score
+    # the weave as grain, which is not what this number is for.
+    smooth = inner & (magnitude <= float(np.median(magnitude[inner]))) if inner.any() else inner
+    patch_sigma = _sigma(residual[smooth]) if smooth.sum() >= 16 else 0.0
     ring_sigma = _sigma(residual[ring_mask])
     noise_ratio = patch_sigma / ring_sigma if ring_sigma > 1e-6 else 0.0
 

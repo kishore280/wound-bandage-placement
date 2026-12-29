@@ -16,6 +16,7 @@ image per photo, and builds the variance report:
 outputs/forearm_abrasion/compare.png     original | band-aid placed
 outputs/forearm_abrasion/result.png      the placed image alone
 outputs/forearm_abrasion/mask.png        detected wound and the dressing footprint
+outputs/forearm_abrasion/crop.png        the dressing at 1:1, for judging detail
 outputs/forearm_abrasion/metrics.json    geometry and coverage numbers
 outputs/forearm_abrasion/variants.png    the variance grid for that photo
 outputs/report.md                        the variance report
@@ -70,8 +71,30 @@ pixel, and the strip is sized in millimetres from that, then clamped so it alway
 covers the wound with a margin and never grows past a plausible dressing.
 
 **Draw.** The band-aid is drawn, not resampled from a stock photo: a pill-shaped
-adhesive film, a woven pad, perforations, form shading across the width. Drawing
-it means the size follows the wound and the alpha channel is exact.
+adhesive film with a woven pad, perforations and form shading across the width.
+Drawing it means the size follows the wound and the alpha channel is exact.
+
+**Material.** A flat fill is what makes a composite read as a sticker at 1:1, so
+the pad is built from a fibre field rather than a colour: sparse Gabor
+convolution (the documented fallback when no photographed specimen is
+available) gives the warp and weft two different orientations at a 4.2px pitch,
+a second octave adds the fibres inside the thread, and the field becomes a height
+map whose normals are lit with Lambert plus a weak specular. The light direction
+is measured from the arm's own shading, not assumed, and is rotated into the
+strip's frame, so the sheen and the folds agree with the photograph. The weave
+fades out once its pitch falls under about two output pixels, where it would
+alias into moire instead of reading as fabric. Perforations are geometry: a dark
+rim, a bright inner wall on the light side and a soft core, drawn at the
+supersampled scale.
+
+**Folds.** The strip carries two analytic folds (a buckle across it near one end
+and a shorter one in the opposite wing) and a lifted corner at the tip. The folds
+are a height field: a bump on the side the material has risen to and a valley at
+the root, with different widths on the two sides, because a symmetric fold reads
+as a smudge. Shading comes from the height's normals plus an explicit pass: a
+narrow dark core with its highlight displaced toward the light, both tapering
+out at the ends. The lifted corner is a mask, so its shadow is thrown onto the
+skin by the light pass rather than painted into the sprite.
 
 **Warp.** The sprite is perspective-warped onto the placement quad with the far
 edge narrowed by 8%, so the dressing follows a curved limb instead of lying flat.
@@ -88,8 +111,11 @@ also shorten the strip and clip the ends of a long wound.
    luminance would turn a white pad into a skin-coloured patch;
 3. shadow, as three passes: a tight contact shadow, a cast shadow that fades with
    distance, and a wide ambient pass, tinted with the darkest colour actually
-   present around the patch;
-4. grain, at the plate's own measured noise level;
+   present around the patch, plus a fourth tight pass under the lifted corner;
+4. grain, taken as a tile from the flattest patch of skin in the plate (so it
+   carries the sensor's own correlation rather than being white noise) and
+   applied last, with an amplitude that follows a luminance curve fitted from
+   three bands of the ring;
 5. edge: the alpha is eroded and blurred, and the semi-transparent rim is filled
    with the patch's own colour first. A rim that mixes patch and arm colour
    carries the arm into the edge and shows up as a bright halo.
@@ -113,10 +139,16 @@ mask, not accuracy, because these photographs have no ground-truth mask.
 comes with the wound mask it was drawn with, so Dice, IoU and area error there are
 accuracy, not agreement. Baseline Dice 0.93, IoU 0.87, area error 14%.
 
-**Composite realism, baseline run.** Dice and IoU score the mask, not the
-composite, so this table measures the finished image instead: the colour step
-across the dressing's edge (CIEDE2000), the edge gradient relative to the patch
-interior (1.0 means no visible step), and the patch's grain against the arm's.
+**Composite realism, at display scale and at 1:1.** Dice and IoU score the mask,
+not the composite, so this table measures the finished image instead: the colour
+step across the dressing's edge (CIEDE2000), the edge gradient relative to the
+patch interior (1.0 means no visible step), and the patch's grain against the
+arm's. Each is given twice: on the 1400px image the pipeline writes, and on the
+photograph's own pixels. The 1:1 column is the one that matters. A composite is
+judged at 100%, and at display size a missing weave and a soft seam both average
+away, which is exactly how earlier rounds passed their numbers and failed the
+eye. Both columns are worse than the fit-to-screen figures they replace, and that
+is the honest reading rather than a regression.
 A seam colour difference is expected and correct here; a plaster is a different
 material from skin. What should be near 1.0 is the gradient ratio, because that
 is the step you would see as a cut-out edge.
@@ -131,12 +163,17 @@ measurements above are the stand-in.
   fixes colour and light, which is not where a band-aid composite fails, and it
   costs a few hundred megabytes of dependency. It is the upgrade path if the
   colour match ever becomes the weak link.
-- **A photographed plaster specimen composited in layers** instead of a drawn
-  one. No suitably licensed specimen was available here, and the obvious
-  Wikimedia transparent-background PNG has an unclear licence line. The sprite is
-  drawn in the same layers (weave base, pad with a raised edge and its own
-  contact shadow, perforations, form shading) so a photographed one can replace
-  it later without changing the compositing.
+- **A photographed plaster specimen, tiled and quilted** (Efros-Freeman) instead
+  of a drawn one. That is the strongest option in the literature and it needs a
+  specimen with a clean licence, which was not available here. The fallback the
+  same literature names for a fibrous surface is Gabor noise, and that is what
+  the pad uses; a photographed tile can replace it later without touching the
+  compositing, because the renderer already returns albedo, height and normals.
+- **A two-level Sunkavalli band transfer** for contrast and finest-band blur.
+  Worth doing as a capture matcher on a crop, and cheap without the linear solve,
+  but the paper's own limitations section says subband histogram matching cannot
+  invent texture, so it does not substitute for the fibre pass. Documented here
+  as the next step if colour and exposure ever become the weak link.
 - **Thin-plate-spline warping** instead of the trapezoid. A homography keeps
   straight edges straight, which is wrong on a limb, but the taper only has to
   break the flat look unless the dressing spans most of the arm's width. That is
@@ -155,8 +192,11 @@ measurements above are the stand-in.
   abrasions in `samples/` and not a large burn.
 - The millimetre sizing rests on one assumption, that the visible limb is about
   80 mm wide. A wrist will be sized too small, a thigh too large.
-- The dressing is drawn, not photographed. At normal viewing size it reads as
-  placed; at 1:1 you can tell it is synthetic.
+- The dressing is drawn, not photographed. The pad now carries real fibre
+  structure and the strip carries folds, so it holds up at 1:1 far better than a
+  flat fill, but a macro photograph of an actual dressing would still beat it.
+- Grain is matched in amplitude and correlation but not per channel, and the pad
+  is slightly grainier than the arm around it (noise sigma ratio 1.4 to 1.9).
 - One dressing covers the wound. A wound as long as the limb is wide gets an
   oversized strip rather than several, so on `samples/forearm_laceration.jpg` the
   strip's far end reaches the edge of the arm.
@@ -168,7 +208,7 @@ python -m pip install -r requirements-dev.txt
 pytest
 ```
 
-43 tests over the geometry, the compositing maths, the metrics, detection on a
+49 tests over the geometry, the compositing maths, the metrics, detection on a
 drawn arm, the pipeline end to end and the CLI's exit codes. CI runs them on
 Python 3.10 and 3.12 and then runs the CLI end to end on a drawn arm.
 
