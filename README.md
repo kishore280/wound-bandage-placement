@@ -81,7 +81,7 @@ also shorten the strip and clip the ends of a long wound.
 **Blend**, in this order, which is most of the quality:
 
 1. black level, so the patch's darkest tone matches the plate's;
-2. colour and light: Reinhard mean/std transfer on a\* and b\* only, at 60%
+2. colour and light: Reinhard mean/std transfer on a\* and b\* only, at 72%
    strength, then a clamped ratio of the arm's low-frequency luminance. The ratio
    is taken against the patch's own mean rather than the arm's absolute
    brightness, because a dressing is brighter than skin and matching absolute
