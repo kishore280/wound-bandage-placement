@@ -26,9 +26,9 @@
     "coverage_index": 2.4261025698574796
   },
   "realism": {
-    "seam_delta_e00": 1.2289648554617145,
-    "boundary_gradient_ratio": 3.046708345413208,
-    "noise_sigma_ratio": 1.3420512595417902
+    "seam_delta_e00": 2.6232079600201246,
+    "boundary_gradient_ratio": 3.4272665977478027,
+    "noise_sigma_ratio": 1.3031185375123713
   },
   "warnings": []
 }

@@ -67,7 +67,7 @@ Seam dE00 is the colour step across the dressing's edge, so a large value is exp
 
 | sample                | seam dE00 | boundary gradient ratio | noise sigma ratio |
 |-----------------------|-----------|-------------------------|-------------------|
-| forearm_abrasion      | 2.05      | 3.63                    | 1.40              |
-| forearm_abrasion_day2 | 6.35      | 4.41                    | 1.54              |
-| forearm_laceration    | 0.48      | 4.08                    | 1.72              |
-| forearm_scratch       | 1.23      | 3.05                    | 1.34              |
+| forearm_abrasion      | 3.75      | 4.08                    | 1.36              |
+| forearm_abrasion_day2 | 7.56      | 4.81                    | 1.49              |
+| forearm_laceration    | 3.47      | 4.62                    | 1.67              |
+| forearm_scratch       | 2.62      | 3.43                    | 1.30              |

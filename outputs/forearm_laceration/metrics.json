@@ -26,9 +26,9 @@
     "coverage_index": 2.357001248256113
   },
   "realism": {
-    "seam_delta_e00": 0.4769224716807876,
-    "boundary_gradient_ratio": 4.076608180999756,
-    "noise_sigma_ratio": 1.7232357611620772
+    "seam_delta_e00": 3.46523494398423,
+    "boundary_gradient_ratio": 4.624330043792725,
+    "noise_sigma_ratio": 1.6689720517266047
   },
   "warnings": [
     "band-aid shrunk to stay on the arm (only 94% of it was on skin)"

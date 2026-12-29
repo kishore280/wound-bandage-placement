@@ -107,7 +107,7 @@ class RenderConfig:
     pad_length_fraction: float = 0.38
     pad_width_fraction: float = 0.70
     adhesive_color: tuple[float, float, float] = (0.87, 0.77, 0.61)
-    pad_color: tuple[float, float, float] = (0.88, 0.84, 0.76)
+    pad_color: tuple[float, float, float] = (0.86, 0.81, 0.72)
     border_color: tuple[float, float, float] = (0.72, 0.60, 0.44)
     adhesive_alpha: float = 0.58
     supersample: int = 4
@@ -130,7 +130,7 @@ class BlendConfig:
     shading_strength: float = 0.75
     contact_opacity: float = 0.26
     cast_opacity: float = 0.34
-    ambient_opacity: float = 0.14
+    ambient_opacity: float = 0.07
     cast_offset: float = 0.08
     add_grain: bool = True
     # The photo is never as sharp as a freshly drawn sprite; softening the patch

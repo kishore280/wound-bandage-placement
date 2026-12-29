@@ -71,8 +71,10 @@ def render_bandage(length_px: int, width_px: int, config: RenderConfig) -> np.nd
     # Form shading across the strip: a dressing wrapped over a limb is brighter
     # down the middle and falls away at both long edges. Without this the patch
     # is a flat fill and reads as a sticker however well it is colour matched.
+    # Kept deliberately weak: a strong across-width gradient reads as plastic. The
+    # arm's own light, applied in compositing, should carry most of the shading.
     across = np.linspace(-1.0, 1.0, width, dtype=np.float32)[:, None]
-    form = 1.05 - 0.18 * np.abs(across) ** 1.6
+    form = 1.02 - 0.07 * np.abs(across) ** 1.6
     sprite[..., :3] *= form[..., None]
 
     pad_length = int(length * config.pad_length_fraction)
