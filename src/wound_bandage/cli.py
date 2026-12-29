@@ -279,7 +279,14 @@ def _variance_tables(
     # segmentation model has never seen a cartoon arm and correctly reports nothing
     # on one, so this table pins the colour detector and its note says so.
     image, truth = render_arm_photo()
-    for name, variant in variants.items():
+    colour_variants = {
+        name: variant.with_overrides(
+            native_metrics=False,
+            detection=replace(variant.detection, mode="color"),
+        )
+        for name, variant in build_variants(settings).items()
+    }
+    for name, variant in colour_variants.items():
         try:
             result = run_placement(image, variant)
         except BandageError as error:
