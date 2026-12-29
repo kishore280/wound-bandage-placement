@@ -157,12 +157,11 @@ accuracy, not agreement. This table pins `--detector color`: the drawn arm is wh
 the classical detector was built for, and the pretrained model has never seen a
 cartoon arm, so it correctly reports nothing on one and has nothing to score.
 
-The variance tables and the variant grids are produced by `bandage demo` rather
-than committed: with the segmentation model on CPU it takes about two minutes, and
-the last attempt here was killed by the sandbox's 2 GB memory ceiling before it
-finished. The per-sample images in `outputs/` (`compare`, `result`, `mask`,
-`crop`, `crop_native`, `metrics.json`) are current and come from the default
-detector.
+The tables and the variant grids in `outputs/report.md` come from this code and
+the default detector. They were produced one sample per process, at the demo's
+1400px working long side, because running all the samples inside one process
+exceeded this machine's 2 GB memory ceiling; `bandage demo` over the whole folder
+produces the same tables in a single run on a machine with more headroom.
 
 **Composite realism, at display scale and at 1:1.** Dice and IoU score the mask,
 not the composite, so this table measures the finished image instead: the colour
