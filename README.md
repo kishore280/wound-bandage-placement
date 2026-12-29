@@ -204,6 +204,31 @@ The 2AFC human test (real versus composited pairs, percent of viewers fooled) is
 **not run**: it needs people, and there are none in this environment. The three
 measurements above are the stand-in.
 
+## Approaches tried and rejected
+
+Every item here was measured on the 27 photographs in `samples/web/` or on the
+licensed set, and each one is a fix that looked reasonable and did not work. They
+are kept because a rejected approach with a number behind it is worth more than a
+plausible one without.
+
+| Approach | What it measured | Verdict |
+| --- | --- | --- |
+| Colour heuristic, `--detector color` | fires on 78% of 120 wound photographs and 84% of 120 healthy feet, so a detection means almost nothing | replaced by the model, kept behind a flag as a demonstration |
+| Finer tiling, 2x2 and 3x3 grids | none of the four misses moves: 0.05-0.20 probability at every level, and the same on a native-resolution crop centred on the lesion; the extra tiles start producing hits on clean skin | no gain, and the section above has the numbers |
+| Open-vocabulary detection: GroundingDINO-tiny, OWLv2, CLIP used standalone | GroundingDINO-tiny is unusable on CPU at this scale; OWLv2 ranked a clean palm 0.43 against a bloodied hand 0.35; CLIP used standalone scored a bare knee 0.99 | cannot separate a wound from skin |
+| A CLIP linear probe as a gate on candidates | 0.928 held-out accuracy, 0.980 AUC on its own crops; on the web set it removes both wrong-region placements without losing a correct one, then on the licensed set it rejects three correct chronic ulcers, 9 of 10 down to 6 of 10 | a wash: it learned acute-wound texture, not "this is the wound" |
+| The same probe as a ranker among competing candidates | both wrong-region photographs have exactly one candidate, so there is nothing to rank; the largest candidate was also the top probe score in every one of the 27, and the score ranges overlap, correct chronic ulcers at 0.037-0.078 against wrong-region patches at 0.021-0.045 | a provable no-op, not shipped |
+
+The probe was trained on an open wound-versus-skin crop set (462 photographs,
+1,386 crops, Apache-2.0). The 27 web photographs and the licensed photographs
+were held out of that training and were never used to fit it or to choose a
+threshold.
+
+What the five have in common: the limiting factor is training data in the casual
+photograph domain, not a threshold. A tap-seeded fallback is the honest answer at
+this scale, which is why `--point` exists and why its four outcomes are measured
+above.
+
 ## Considered and not done
 
 - **A learned harmonisation model** (a colour and light transfer network). It
