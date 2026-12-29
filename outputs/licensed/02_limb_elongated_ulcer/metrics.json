@@ -1,34 +1,34 @@
 {
   "sample": "02_limb_elongated_ulcer",
   "source": "samples/licensed/02_limb_elongated_ulcer.jpg",
-  "detector": "onnx:woundvision-v6-stage1",
+  "detector": "onnx:woundtrace",
   "image_size": [
     331,
     331
   ],
   "wound_center": [
-    218.5,
-    156.0
+    221.4,
+    156.5
   ],
-  "wound_length_px": 97.0,
-  "wound_width_px": 36.0,
-  "wound_angle_deg": 0.0,
-  "bandage_length_px": 213.4,
-  "bandage_width_px": 56.3,
-  "bandage_angle_deg": 0.0,
+  "wound_length_px": 58.5,
+  "wound_width_px": 35.3,
+  "wound_angle_deg": 174.6,
+  "bandage_length_px": 128.6,
+  "bandage_width_px": 44.1,
+  "bandage_angle_deg": 174.6,
   "metrics": {
-    "wound_px": 3038,
+    "wound_px": 1733,
     "exposed_px": 0,
-    "over_px": 8111,
-    "covered_px": 3038,
+    "over_px": 3492,
+    "covered_px": 1733,
     "exposed_fraction": 0.0,
-    "over_fraction": 2.6698485845951283,
-    "coverage_index": 2.6698485845951283
+    "over_fraction": 2.015002885170225,
+    "coverage_index": 2.015002885170225
   },
   "realism": {
-    "seam_delta_e00": 0.8087162347686416,
-    "boundary_gradient_ratio": 3.015226364135742,
-    "noise_sigma_ratio": 1.0570095056462154
+    "seam_delta_e00": 4.435529930112058,
+    "boundary_gradient_ratio": 3.2120869159698486,
+    "noise_sigma_ratio": 1.1229487465870134
   },
   "warnings": [
     "the limb fills the frame, so the 80 mm sizing assumption makes the dressing large: this photo is probably a close crop rather than a whole limb"

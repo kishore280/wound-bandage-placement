@@ -1,34 +1,34 @@
 {
   "sample": "07_lower_leg_long_laceration",
   "source": "samples/licensed/07_lower_leg_long_laceration.jpg",
-  "detector": "onnx:woundvision-v6-stage1",
+  "detector": "onnx:woundtrace",
   "image_size": [
     331,
     331
   ],
   "wound_center": [
-    170.1,
-    139.5
+    176.8,
+    143.5
   ],
-  "wound_length_px": 186.8,
-  "wound_width_px": 68.3,
-  "wound_angle_deg": 96.5,
+  "wound_length_px": 159.1,
+  "wound_width_px": 41.1,
+  "wound_angle_deg": 90.5,
   "bandage_length_px": 175.1,
-  "bandage_width_px": 59.2,
-  "bandage_angle_deg": 96.5,
+  "bandage_width_px": 46.2,
+  "bandage_angle_deg": 90.5,
   "metrics": {
-    "wound_px": 9660,
-    "exposed_px": 1199,
-    "over_px": 1010,
-    "covered_px": 8461,
-    "exposed_fraction": 0.12412008281573499,
-    "over_fraction": 0.10455486542443064,
-    "coverage_index": 0.4769151138716356
+    "wound_px": 4918,
+    "exposed_px": 0,
+    "over_px": 2610,
+    "covered_px": 4918,
+    "exposed_fraction": 0.0,
+    "over_fraction": 0.5307035380235868,
+    "coverage_index": 0.5307035380235868
   },
   "realism": {
-    "seam_delta_e00": 29.401023889424224,
-    "boundary_gradient_ratio": 5.062627792358398,
-    "noise_sigma_ratio": 1.3196202866764406
+    "seam_delta_e00": 31.020099811559803,
+    "boundary_gradient_ratio": 4.537395000457764,
+    "noise_sigma_ratio": 1.0454669668887122
   },
   "warnings": []
 }

@@ -1,34 +1,34 @@
 {
   "sample": "06_lower_leg_narrow_wound",
   "source": "samples/licensed/06_lower_leg_narrow_wound.jpg",
-  "detector": "onnx:woundvision-v6-stage1",
+  "detector": "onnx:woundtrace",
   "image_size": [
     331,
     331
   ],
   "wound_center": [
-    164.0,
-    147.5
+    179.5,
+    131.0
   ],
-  "wound_length_px": 167.0,
-  "wound_width_px": 64.0,
+  "wound_length_px": 82.0,
+  "wound_width_px": 31.0,
   "wound_angle_deg": 90.0,
   "bandage_length_px": 170.8,
-  "bandage_width_px": 60.6,
+  "bandage_width_px": 45.1,
   "bandage_angle_deg": 90.0,
   "metrics": {
-    "wound_px": 7847,
-    "exposed_px": 370,
-    "over_px": 1895,
-    "covered_px": 7477,
-    "exposed_fraction": 0.04715177774945839,
-    "over_fraction": 0.24149356441952338,
-    "coverage_index": 0.3829488976678986
+    "wound_px": 1967,
+    "exposed_px": 0,
+    "over_px": 5222,
+    "covered_px": 1967,
+    "exposed_fraction": 0.0,
+    "over_fraction": 2.6548042704626336,
+    "coverage_index": 2.6548042704626336
   },
   "realism": {
-    "seam_delta_e00": 41.91661759407752,
-    "boundary_gradient_ratio": 3.6588118076324463,
-    "noise_sigma_ratio": 1.1621316781723863
+    "seam_delta_e00": 25.21661496280873,
+    "boundary_gradient_ratio": 3.627581834793091,
+    "noise_sigma_ratio": 1.0069502684673741
   },
   "warnings": []
 }

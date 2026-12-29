@@ -4,6 +4,13 @@
 sources and licences in `samples/web/SOURCES.md`). Default settings, nothing
 tuned, every refusal kept.
 
+**This table was produced with the previous default detector, WoundVision V6.**
+The shipped default is now WoundTrace, and its numbers on the same 27 photographs
+are in the README: 4 of the 11 visible wounds placed, none on the wrong region, 7
+refused, 0 of 6 clean arms dressed, and one new false positive on a photograph of
+an arm already wearing a band-aid. V6's rows below are kept as the "before" record
+rather than regenerated, because the point of the table is the before.
+
 Every photo was inspected again at full resolution after the first run, and that
 first pass had mislabelled some of them: one image named as a knee scrape has no
 wound in it at all, one is a vascular lesion rather than an open wound, and three

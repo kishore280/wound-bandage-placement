@@ -1,36 +1,37 @@
 {
   "sample": "04_lower_leg_red_ulcer",
   "source": "samples/licensed/04_lower_leg_red_ulcer.jpg",
-  "detector": "onnx:woundvision-v6-stage1",
+  "detector": "onnx:woundtrace",
   "image_size": [
     331,
     331
   ],
   "wound_center": [
-    186.5,
-    181.4
+    180.2,
+    180.4
   ],
-  "wound_length_px": 175.8,
-  "wound_width_px": 101.9,
-  "wound_angle_deg": 81.3,
-  "bandage_length_px": 165.2,
-  "bandage_width_px": 88.7,
-  "bandage_angle_deg": 81.3,
+  "wound_length_px": 158.1,
+  "wound_width_px": 92.3,
+  "wound_angle_deg": 83.2,
+  "bandage_length_px": 145.4,
+  "bandage_width_px": 78.7,
+  "bandage_angle_deg": 83.2,
   "metrics": {
-    "wound_px": 13737,
-    "exposed_px": 1454,
-    "over_px": 411,
-    "covered_px": 12283,
-    "exposed_fraction": 0.10584552667976996,
-    "over_fraction": 0.029919196331076654,
-    "coverage_index": 0.34745577637038655
+    "wound_px": 11292,
+    "exposed_px": 1745,
+    "over_px": 369,
+    "covered_px": 9547,
+    "exposed_fraction": 0.15453418349273823,
+    "over_fraction": 0.032678002125398516,
+    "coverage_index": 0.4962805526036132
   },
   "realism": {
-    "seam_delta_e00": 5.119245897178389,
-    "boundary_gradient_ratio": 1.825000524520874,
-    "noise_sigma_ratio": 1.2403720469169168
+    "seam_delta_e00": 1.4978360742379333,
+    "boundary_gradient_ratio": 2.126265048980713,
+    "noise_sigma_ratio": 1.1897916678095815
   },
   "warnings": [
+    "band-aid shrunk to stay on the arm (only 93% of it was on skin)",
     "band-aid shrunk to stay on the arm (only 97% of it was on skin)"
   ]
 }
