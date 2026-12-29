@@ -1,22 +1,9 @@
-"""Running the pipeline over an openly licensed wound photo set.
+"""Running the pipeline over a folder of licensed photographs, failures included.
 
-The four photographs in ``samples/`` were chosen to show the pipeline working.
-This module is the other half: a folder of clinical photographs that nobody
-chose for this program, run end to end, with the failures kept in the table
-rather than dropped from it.
-
-Three things it records that the normal report does not:
-
-* **which gate rejected a photo.** A miss is reported with the gate, the number
-  that failed and its limit, so the failure can be argued with;
-* **whether that rejection was right.** For a wound photo a rejection is a false
-  negative; for a healthy control it is the correct answer. Where the dataset
-  carries a mask, the rejected candidate is compared with it, which separates
-  "the gate turned away the wound itself" from "the wound never scored high
-  enough and the gate was judging something else";
-* **the dressing's scale against the frame.** The millimetre sizing assumes an
-  80 mm limb, so a tight crop of a foot makes the strip absurdly large. That is
-  a real limit of the method and it belongs in the numbers, not in a footnote.
+Each row records which gate rejected a photo and whether that rejection was right:
+a rejection on a wound photo is a false negative, on a healthy control it is the
+answer. Where the dataset carries a mask, the rejected candidate is compared with
+it, which separates "the gate turned away the wound" from "the wound never scored".
 """
 
 from __future__ import annotations

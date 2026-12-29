@@ -1,16 +1,9 @@
-"""Making the band-aid sit on the skin instead of on top of the photo.
+"""Blending the drawn band-aid onto the photograph.
 
-The stages run in a fixed order, and the order is most of the quality:
-
-1. black level, so the patch's darkest tone matches the plate's darkest tone;
-2. colour and light match, chroma by Reinhard mean/std transfer and luminance by
-   a clamped ratio against the arm's own low frequency;
-3. shadow, as three passes rather than one drop shadow;
-4. grain, matched to the plate's noise so the patch is not suspiciously clean;
-5. edge, feathered with the patch's own colour extended into the rim.
-
-A Poisson blend is available but off by default: an opaque fabric patch has no
-gradient worth preserving, and a tight Poisson mask ghosts the border.
+The stages run in a fixed order, and the order is most of the quality: black level,
+colour and light match, three shadow passes, grain matched to the plate, then the
+feathered edge. A Poisson blend is available and off by default: an opaque fabric
+patch has no gradient worth preserving, and a tight Poisson mask ghosts the border.
 """
 
 from __future__ import annotations
@@ -70,12 +63,10 @@ def warp_bandage(
     image_shape: tuple[int, int],
     taper: float,
 ) -> np.ndarray:
-    """Perspective-warp the sprite onto the placement quad.
+    """Perspective-warp the sprite onto the placement quad, far edge pulled in by ``taper``.
 
-    The far edge is pulled in by ``taper`` so the dressing follows a curved limb
-    instead of lying flat, which a plain affine rotation cannot do. A full
-    thin-plate spline would bend the edges further; the taper is enough here and
-    keeps the dependency list to numpy and OpenCV.
+    The taper is what makes the dressing follow a curved limb instead of lying flat.
+    A thin-plate spline would bend the edges further and is not worth the dependency.
     """
     matrix = _placement_matrix(placement, sprite.shape[:2], taper)
     height, width = image_shape[:2]
@@ -111,13 +102,10 @@ def warp_mask(
 def estimate_light_direction(
     plate: np.ndarray, exclude: np.ndarray | None = None
 ) -> tuple[float, float, float]:
-    """The direction the light comes from, read off the arm's own shading.
+    """The light direction from a plane fitted to the plate's low-frequency luminance.
 
-    A plane is fitted to the low-frequency luminance of everything that is not
-    the dressing; its gradient points toward the lit side. The third value is the
-    vertical component: a limb is not flat, so the surface tilts toward the light
-    as well, and shading the sprite with a purely in-plane light makes it look
-    like a sticker on a table.
+    The third value is the vertical component: a limb is not flat, and an in-plane
+    light alone makes the sprite read as a sticker on a table.
     """
     lightness = _luminance(plate)
     height, width = lightness.shape
@@ -279,14 +267,11 @@ def build_shadow(
     config: BlendConfig,
     lift: np.ndarray | None = None,
 ) -> np.ndarray:
-    """Three passes plus a lift pass: contact, cast, ambient, and under the lifted corner.
+    """Contact, cast, ambient, and under the lifted corner, which is ``lift``.
 
-    ``lift`` is the warped lifted-corner mask. A corner that has come off the skin
-    throws its own tight shadow onto the skin underneath, and that shadow is the
-    cue that says pressed on rather than printed (Mamassian et al. 1998: a cast
-    shadow anchors an object to a surface). It belongs here, in the light pass,
-    rather than painted into the sprite, so it falls on the arm in the same
-    direction as everything else.
+    The lifted-corner shadow is the cue that says pressed on rather than printed
+    (Mamassian et al. 1998), and it belongs in the light pass so it falls in the
+    same direction as everything else.
     """
     height, width = plate.shape[:2]
     offset = max(1.0, config.cast_offset * placement.length)
