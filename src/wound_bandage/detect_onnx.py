@@ -115,11 +115,12 @@ def default_model_dir() -> Path:
     return base / "wound_bandage" / "models"
 
 
-def weights_path(config: OnnxConfig) -> Path:
+def weights_path(config: OnnxConfig, spec: ModelSpec | None = None) -> Path:
+    spec = spec or MODEL
     directory = (
         Path(config.model_dir).expanduser() if config.model_dir else default_model_dir()
     )
-    return directory / MODEL.filename
+    return directory / spec.filename
 
 
 def _sha256(path: Path) -> str:
@@ -130,42 +131,44 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def verify_weights(path: Path) -> None:
+def verify_weights(path: Path, spec: ModelSpec | None = None) -> None:
     """Raise unless the file on disk is the pinned artifact, byte for byte."""
+    spec = spec or MODEL
     if not path.exists():
         raise ModelUnavailableError(
             f"the segmentation weights are not at {path}; run once with network "
             f"access to download them, or fetch them by hand with "
-            f"`curl -L -o {path} {MODEL.url}`"
+            f"`curl -L -o {path} {spec.url}`"
         )
     size = path.stat().st_size
-    if size != MODEL.size_bytes:
+    if size != spec.size_bytes:
         raise ModelUnavailableError(
-            f"{path} is {size} bytes, expected {MODEL.size_bytes}; delete it and "
+            f"{path} is {size} bytes, expected {spec.size_bytes}; delete it and "
             "rerun to download the pinned weights again"
         )
     digest = _sha256(path)
-    if digest != MODEL.sha256:
+    if digest != spec.sha256:
         raise ModelUnavailableError(
-            f"{path} hashes to {digest[:16]}..., expected {MODEL.sha256[:16]}...; "
+            f"{path} hashes to {digest[:16]}..., expected {spec.sha256[:16]}...; "
             "delete it and rerun to download the pinned weights again"
         )
 
 
-def ensure_weights(config: OnnxConfig) -> Path:
+def ensure_weights(config: OnnxConfig, spec: ModelSpec | None = None) -> Path:
     """Path to the pinned weights, downloading them once if they are missing.
 
     The download goes to a temporary file and is renamed only after the size and
     the SHA-256 match, so an interrupted download cannot leave a half-file that
     later looks valid.
     """
-    path = weights_path(config)
+    spec = spec or MODEL
+    path = weights_path(config, spec)
     if path.exists():
-        verify_weights(path)
+        verify_weights(path, spec)
         return path
     path.parent.mkdir(parents=True, exist_ok=True)
     partial = path.with_suffix(path.suffix + ".part")
-    url = config.model_url or MODEL.url
+    url = config.model_url or spec.url
     try:
         with urllib.request.urlopen(url, timeout=config.download_timeout) as response:
             with partial.open("wb") as handle:
@@ -181,7 +184,7 @@ def ensure_weights(config: OnnxConfig) -> Path:
             f"Fetch them once by hand with `curl -L -o {path} {url}` and rerun"
         ) from error
     try:
-        verify_weights(partial)
+        verify_weights(partial, spec)
     except ModelUnavailableError:
         partial.unlink(missing_ok=True)
         raise
@@ -189,9 +192,9 @@ def ensure_weights(config: OnnxConfig) -> Path:
     return path
 
 
-def _session(config: OnnxConfig):
+def _session(config: OnnxConfig, spec: ModelSpec | None = None):
     """One ONNX Runtime session per weight file, reused across images."""
-    path = ensure_weights(config)
+    path = ensure_weights(config, spec)
     key = str(path)
     if key not in _SESSIONS:
         try:
@@ -208,6 +211,11 @@ def _session(config: OnnxConfig):
             str(path), sess_options=options, providers=["CPUExecutionProvider"]
         )
     return _SESSIONS[key]
+
+
+def session_for(config: OnnxConfig, spec: ModelSpec | None = None):
+    """Public name for the cached session, used by the WoundTrace detector."""
+    return _session(config, spec)
 
 
 def clear_session_cache() -> None:

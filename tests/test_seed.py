@@ -42,6 +42,8 @@ def blind_model(monkeypatch):
         return np.zeros(crop.shape[:2], np.float32)
 
     monkeypatch.setattr("wound_bandage.seed._pass", _no_wound)
+    # The default detector is WoundTrace, so the seeded path asks it too.
+    monkeypatch.setattr("wound_bandage.seed.wound_probability_trace", _no_wound)
 
 
 def test_a_seed_on_a_lesion_produces_a_mask(blind_model):

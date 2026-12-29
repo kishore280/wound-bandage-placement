@@ -75,9 +75,35 @@ grant.
 The default detector is a pretrained ONNX model. Its weights are **not** in this
 repository: they are downloaded on first use and checked against a pinned hash.
 
+### WoundTrace, the shipped default
+
 | what | value |
 |---|---|
-| artifact | `woundvision_v6_stage1_wound.onnx` |
+| artifact | `woundtrace_wound_seg.onnx` |
+| size | 12,866,192 bytes |
+| SHA-256 | `208c9373b7962878fa30fa671c439a06e41a9105c8b697f899b81abc7353ff3a` |
+| source | https://github.com/woooj02/woundtrace, pinned commit `a5726a2e67f073d6c3e17251807980485569ceb3` |
+| repository licence | **MIT** |
+| weights licence | **non-commercial**: part of the training data is CC BY-NC |
+| model | LR-ASPP, MobileNetV3-Large backbone, 512x512 input, one output channel |
+| training data | FUSeg 2021 train split (729 images); CO2Wounds-V2 train split (437 smartphone wound photographs, **CC BY-NC 3.0**, Mendeley doi 10.17632/s2w7rjwz49.2); 1,242 healthy-feet photographs from the same lower-limb deposit used for this test set (CC BY 4.0) as explicit no-wound negatives; 500 synthetic photographs |
+
+The repository is MIT, but the weights are **for non-commercial research and
+demonstration only**, because CO2Wounds-V2 is CC BY-NC. That is the model author's
+own statement in `app/models/README.md` and it is repeated here so it is not lost.
+No training pixels are redistributed in this repository.
+
+Their reported numbers, which are theirs and not measured here: held-back Dice
+0.905, smartphone-wound Dice 0.767, no outline on 1,378 held-out healthy feet, and
+Dice 0.389 on a clinic set with a different annotation convention. What this
+project measured on its own photographs is in the README and in
+`outputs/licensed_report.md`.
+
+### WoundVision V6, the previous default
+
+| what | value |
+|---|---|
+| artifact | `woundvision_v6_stage1_wound.onnx` (selectable, not the default) |
 | size | 57,317,798 bytes |
 | SHA-256 | `e4f80670907a62e6fec67802483090e4c9b9a9e6f5996c993239d0fe6de9af09` |
 | source | https://huggingface.co/salmanid/woundvision-ai |
@@ -93,6 +119,9 @@ were fitted to are not all permissively licensed. Nothing here redistributes tho
 pixels, and this is a personal take-home submission rather than a commercial use,
 but anyone shipping this model commercially should treat that provenance as an
 open question.
+
+WoundVision V6 remains selectable with `--detector onnx`, so the README's
+before-and-after numbers can be reproduced.
 
 The same repository publishes `woundvision_v5_augmented.onnx`, described on the
 card as trained on CC BY 4.0 data only. It is the clean-provenance alternative and

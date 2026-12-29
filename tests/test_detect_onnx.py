@@ -143,8 +143,9 @@ def test_a_downloaded_file_is_verified_before_it_is_used(tmp_path, monkeypatch):
     assert not path.with_suffix(path.suffix + ".part").exists()
 
 
-def test_the_default_detector_is_the_model():
-    assert Settings().detection.mode == "onnx"
+def test_the_default_detector_is_woundtrace():
+    """WoundTrace is the shipped default; V6 stays selectable for the comparison."""
+    assert Settings().detection.mode == "trace"
 
 
 def test_an_unknown_mode_is_an_error():

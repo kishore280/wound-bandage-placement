@@ -34,7 +34,8 @@ import numpy as np
 
 from .config import DetectionConfig, GateConfig
 from .detect_color import Detection, arm_width_px, skin_mask
-from .detect_onnx import MODEL, _pass
+from .detect_onnx import _pass
+from .detect_trace import wound_probability_trace
 from .errors import ImplausibleMaskError, NoWoundFoundError
 from .mask import fill_holes, largest_component
 
@@ -295,7 +296,11 @@ def seeded_wound_mask(
         cx, cy = int(round(sx - x0)), int(round(sy - y0))
 
         # The seed patch against the annulus around it: is there anything here?
-        probability = _pass(crop, config.onnx)
+        if config.mode == "trace":
+            # The seeded path uses the same detector as the automatic one.
+            probability = wound_probability_trace(crop, config.onnx)
+        else:
+            probability = _pass(crop, config.onnx)
         model_mask = fill_holes(largest_component((probability >= config.onnx.threshold).astype(np.uint8)))
         local = _nearest_component(model_mask, (cx, cy), radius)
         if local.sum() < 16:

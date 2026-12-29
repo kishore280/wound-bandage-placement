@@ -31,17 +31,38 @@ bandage place --image samples/forearm_scratch.jpg --out outputs
 ## The detector
 
 One detector: a pretrained wound-segmentation model, run on CPU through ONNX
-Runtime. A U-Net with a ResNet18 encoder, 320x320 input, trained for binary wound
-segmentation (WoundVision V6 stage 1, MIT per its model card).
+Runtime. It is **WoundTrace** (github.com/woooj02/woundtrace), an LR-ASPP network
+on a MobileNetV3-Large backbone, 512x512 input, one output channel, 12.9 MB,
+trained on FUSeg 2021, the smartphone-wound cohort CO2Wounds-V2, 1,242
+healthy-feet photographs as explicit no-wound negatives, and 500 synthetic
+photographs. The repository is MIT; **the weights are non-commercial**, because
+part of that training data is CC BY-NC. Both facts are recorded in
+`samples/licensed/LICENCES.md`.
 
 ```bash
 python -m pip install -r requirements.txt   # numpy, OpenCV, onnxruntime
-bandage demo                                 # first run downloads 57 MB of weights
+bandage demo                                 # first run downloads 13 MB of weights
 ```
 
+The input pipeline is theirs, not a guess: the photo is letterboxed to 512 with
+its aspect ratio preserved on a black square, RGB-swapped, scaled by 1/255 and
+normalised with the ImageNet mean and standard deviation, the logit is clipped at
+plus or minus 30 and passed through a sigmoid, and the probability map is resized
+back to the photo and thresholded at 0.5. A stretch to a square would change the
+wound's shape, which is the thing being segmented, so it is a letterbox.
+
+Their GrabCut contour snap is implemented too, but **off by default**
+(`--refine` turns it on): it moved no outcome on the licensed set here and flipped
+two borderline web photographs in opposite directions, so their 0.800 to 0.819 Dice
+gain did not reproduce on these images.
+
+The previous model, WoundVision V6 stage 1 (U-Net, ResNet18, 320x320), stays
+reachable as `--detector onnx`, because every before-and-after number below is
+measured against it.
+
 The weights are **not** in this repository. They are fetched once into
-`~/.cache/wound_bandage/models` (or `BANDAGE_MODEL_DIR`) and checked against a
-pinned SHA-256 and byte size before use; a failed download, a missing runtime or a
+`~/.cache/wound_bandage/models` (or `BANDAGE_MODEL_DIR`) from a pinned commit
+(`a5726a2`) and checked against a pinned SHA-256 and byte size before use; a failed download, a missing runtime or a
 hash mismatch stops the run with one line saying which. There is no fallback: a
 detector that quietly becomes a different detector is worse than a refusal. The
 licence and the provenance of the training data are recorded in
@@ -218,16 +239,20 @@ plausible one without.
 | Open-vocabulary detection: GroundingDINO-tiny, OWLv2, CLIP used standalone | GroundingDINO-tiny is unusable on CPU at this scale; OWLv2 ranked a clean palm 0.43 against a bloodied hand 0.35; CLIP used standalone scored a bare knee 0.99 | cannot separate a wound from skin |
 | A CLIP linear probe as a gate on candidates | 0.928 held-out accuracy, 0.980 AUC on its own crops; on the web set it removes both wrong-region placements without losing a correct one, then on the licensed set it rejects three correct chronic ulcers, 9 of 10 down to 6 of 10 | a wash: it learned acute-wound texture, not "this is the wound" |
 | The same probe as a ranker among competing candidates | both wrong-region photographs have exactly one candidate, so there is nothing to rank; the largest candidate was also the top probe score in every one of the 27, and the score ranges overlap, correct chronic ulcers at 0.037-0.078 against wrong-region patches at 0.021-0.045 | a provable no-op, not shipped |
+| WoundTrace's GrabCut contour snap | on these photographs it changed no outcome on the licensed set, and on the web set it flipped two borderline cases in opposite directions (a dark hand from 0.45% accepted to 0.13% refused, a diabetic foot from 14.8% accepted to 16.7% refused by the ceiling); their reported gain is 0.800 to 0.819 Dice | implemented, off by default, `--refine` turns it on |
+| WoundTrace itself, a segmenter trained with 1,242 healthy-photo negatives | of 11 casual wounds: 4 placed on the wound, 0 on the wrong region, 7 refused; 6 of 6 clean arms and 0 of 120 healthy feet dressed; licensed 8 of 10 against 9 of 10; clinical Dice 0.422 against 0.520 on a 40-image subsample; 0.08-0.22 s per photo against 1.4 | adopted as the default: fewer false positives at the cost of one casual placement and some clinical accuracy, with the tap covering refusals |
 
 The probe was trained on an open wound-versus-skin crop set (462 photographs,
 1,386 crops, Apache-2.0). The 27 web photographs and the licensed photographs
 were held out of that training and were never used to fit it or to choose a
 threshold.
 
-What the five have in common: the limiting factor is training data in the casual
-photograph domain, not a threshold. A tap-seeded fallback is the honest answer at
-this scale, which is why `--point` exists and why its four outcomes are measured
-above.
+What they have in common: the limiting factor is training data in the casual
+photograph domain, not a threshold. The best of them, WoundTrace, was trained for
+smartphone wound photographs with healthy skin as negatives, and it is the one that
+is shipped; it still refuses 7 of the 11 casual wounds, so a tap-seeded fallback is
+the honest answer at this scale. That is why `--point` exists and why its four
+outcomes are measured above.
 
 ## Considered and not done
 
@@ -284,10 +309,17 @@ in the same run (`bandage licensed --compare-color`):
 | detector | placed on the marked wound | healthy controls dressed | random wound sample | random healthy sample |
 |---|---|---|---|---|
 | colour (previous default) | 4 / 10 | 4 / 4 | 93 / 120 fired (78%) | 101 / 120 fired (84%) |
-| pretrained segmentation | 9 / 10 | 0 / 4 | 105 / 120 fired (88%) | 1 / 120 fired (1%) |
+| WoundVision V6 (previous default) | 9 / 10 | 0 / 4 | 105 / 120 fired (88%) | 1 / 120 fired (1%) |
+| WoundTrace (shipped default) | 8 / 10 | 0 / 4 | 80 / 120 fired (67%) | 0 / 120 fired (0%) |
 
 The random samples are 120 photographs each from the same deposit, seed 0, the
-same images for both detectors. A detection there means a mask that passed the
+same images for all three detectors. On the 40-image subsample where ground-truth
+masks were scored, Dice is 0.520 for V6 and 0.422 for WoundTrace: the swap costs
+clinical accuracy on the set V6 was trained for, and buys specificity everywhere
+else. The one licensed wound WoundTrace loses, `09_toe_yellow_slough`, is refused
+by the 15% area ceiling at 18.3% while its mask is correct; the ceiling is not
+raised, because choosing a new value after seeing that photograph would be tuning
+on the test set. A detection there means a mask that passed the
 assertions; on the ten scored photographs it means a Dice of 0.25 or better with
 the marked wound, so a detection on the wrong region counts as a miss.
 
@@ -316,11 +348,21 @@ Wikimedia Commons, per-file URL and licence in `samples/web/SOURCES.md`), kept
 apart from the clinical set. `outputs/web_report.md` has the full table. The short
 version:
 
-- of 11 photographs with a visible wound, 5 got a dressing on the wound, 2 got one
-  on the wrong region, and 4 were refused;
+- of 11 photographs with a visible wound, 4 got a dressing on the wound, none got
+  one on the wrong region, and 7 were refused;
 - 6 clean arms and hands: all refused, no false positives;
 - 5 arms with a dressing already on, and 5 more where the wound was covered while
-  being dressed: all refused, which is the right answer.
+  being dressed: 9 of the 10 refused. The exception is `b01_bandaid_forearm`,
+  where the model outlines the plaster already on the arm and the pipeline dresses
+  it. That is a false positive class worth naming: the model was trained on healthy
+  skin and open wounds, not on dressings.
+
+The previous model (WoundVision V6) on the same 27 photographs put 5 dressings on
+the wound, 2 on the wrong region and refused 4, and refused all 10 of the
+already-dressed photographs. So the swap trades one correct placement for two
+wrong-region placements removed, adds a plaster-on-plaster false positive, and
+buys roughly seven times the speed: WoundTrace runs a 1400px photo in 0.08 to 0.22
+seconds against about 1.4 for V6.
 
 The four misses are not a resolution problem, and that was measured rather than
 assumed. Finer tiling (whole frame, 2x2 and 3x3 overlapping grids, combined by max)

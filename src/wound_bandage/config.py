@@ -34,6 +34,12 @@ class OnnxConfig:
     # whole-frame pass puts a small wound at two or three pixels; a half-frame crop
     # brings it back to the scale the model was trained at.
     coarse_to_fine: bool = True
+    # WoundTrace only: snap the model's outline to the colour edge with GrabCut,
+    # seeded by the probability map. Off by default because it did not reproduce
+    # their 0.800 to 0.819 Dice here: on this project's photographs it changed no
+    # outcome on the licensed set and flipped two borderline web photos in opposite
+    # directions. --refine turns it on; the numbers are in the README.
+    refine: bool = False
     download_timeout: float = 120.0
     # ONNX Runtime CPU threads. 0 lets the runtime decide.
     threads: int = 0
@@ -43,12 +49,15 @@ class OnnxConfig:
 class DetectionConfig:
     """How the wound is found.
 
-    ``mode="color"`` uses the classical detector in :mod:`wound_bandage.detect_color`
-    and needs no model weights. ``mode="model"`` uses a text-prompted detector plus
-    SAM and needs the optional dependencies listed in the README.
+    ``mode="trace"`` is the default: WoundTrace, the segmenter trained on
+    smartphone and clinical wound photographs with healthy skin as explicit
+    negatives (:mod:`wound_bandage.detect_trace`). ``mode="onnx"`` is the previous
+    model, WoundVision V6, kept because the README's before-and-after numbers are
+    measured against it. ``mode="color"`` is the classical detector, a
+    demonstration and not fit for use.
     """
 
-    mode: str = "onnx"
+    mode: str = "trace"
     # A pixel counts as skin when its YCrCb chroma sits in this band. The band is
     # deliberately wide: it has to hold light and dark skin under mixed light.
     # Wide on purpose: a warm indoor light pushes skin to Cr 180+ and Cb below

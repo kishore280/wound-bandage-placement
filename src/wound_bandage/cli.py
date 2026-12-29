@@ -104,10 +104,18 @@ def build_parser() -> argparse.ArgumentParser:
 def _add_shared_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--detector",
-        choices=("onnx", "color"),
-        default="onnx",
-        help="wound mask source: the pretrained segmentation model (default) or the "
-        "classical colour detector, which is a demonstration and not fit for use",
+        choices=("trace", "onnx", "color"),
+        default="trace",
+        help="wound mask source: WoundTrace, trained on smartphone wound photos with "
+        "healthy skin as negatives (default); WoundVision V6, the previous clinical "
+        "model, kept for the before-and-after comparison; or the classical colour "
+        "detector, which is a demonstration and not fit for use",
+    )
+    parser.add_argument(
+        "--refine",
+        action="store_true",
+        help="WoundTrace only: snap the model's outline to the colour edge with "
+        "GrabCut. Off by default; it moved no outcome on this project's photographs",
     )
     parser.add_argument("--output-long-side", type=int, default=1400)
     parser.add_argument("--min-score", type=float, default=4.0)
@@ -169,6 +177,7 @@ def settings_from_args(args: argparse.Namespace) -> Settings:
             min_score=args.min_score,
             threshold_sigma=args.threshold_sigma,
             darkness_weight=args.darkness_weight,
+            onnx=replace(base.detection.onnx, refine=args.refine),
         ),
         gates=replace(
             base.gates,
