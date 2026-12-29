@@ -1,0 +1,34 @@
+{
+  "sample": "forearm_laceration",
+  "source": "samples/forearm_laceration.jpg",
+  "detector": "color",
+  "image_size": [
+    1000,
+    1000
+  ],
+  "wound_center": [
+    406.0,
+    288.6
+  ],
+  "wound_length_px": 328.7,
+  "wound_width_px": 122.6,
+  "wound_angle_deg": 134.8,
+  "bandage_length_px": 700.0,
+  "bandage_width_px": 184.7,
+  "bandage_angle_deg": 134.8,
+  "metrics": {
+    "wound_px": 27238,
+    "exposed_px": 0,
+    "over_px": 90798,
+    "covered_px": 27238,
+    "exposed_fraction": 0.0,
+    "over_fraction": 3.3335046626037155,
+    "coverage_index": 3.3335046626037155
+  },
+  "realism": {
+    "seam_delta_e00": 1.580547053679334,
+    "boundary_gradient_ratio": 5.3727498054504395,
+    "noise_sigma_ratio": 1.7153350177160513
+  },
+  "warnings": []
+}

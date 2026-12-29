@@ -1,0 +1,161 @@
+"""Tunable settings.
+
+Everything the pipeline does that has a number attached lives here, so a run can
+be reproduced from a config alone and the CLI stays a thin parser.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field, replace
+
+# Below this the short side of a photo cannot hold a readable dressing.
+MIN_IMAGE_SIDE = 64
+
+
+@dataclass(frozen=True)
+class DetectionConfig:
+    """How the wound is found.
+
+    ``mode="color"`` uses the classical detector in :mod:`wound_bandage.detect_color`
+    and needs no model weights. ``mode="model"`` uses a text-prompted detector plus
+    SAM and needs the optional dependencies listed in the README.
+    """
+
+    mode: str = "color"
+    # A pixel counts as skin when its YCrCb chroma sits in this band. The band is
+    # deliberately wide: it has to hold light and dark skin under mixed light.
+    # Wide on purpose: a warm indoor light pushes skin to Cr 180+ and Cb below
+    # 80, and a narrower band loses the arm entirely on such a photo.
+    skin_cr: tuple[int, int] = (133, 200)
+    skin_cb: tuple[int, int] = (65, 135)
+    min_skin_fraction: float = 0.04
+    # Wound score = local a* excess plus a weighted local L* drop, both in CIELAB
+    # units, so it is relative to the arm's own neighbourhood rather than absolute.
+    darkness_weight: float = 0.55
+    threshold_sigma: float = 2.6
+    min_score: float = 4.0
+    # The local background is taken with a morphological opening/closing whose
+    # structuring element is this fraction of the short side. Large enough to
+    # span a wound, small enough that the limb's shading is not treated as one.
+    structure_scale: float = 0.09
+    min_structure_px: int = 31
+    max_structure_px: int = 151
+    # Candidates are only considered within this many pixels of real skin. A wound
+    # is surrounded by skin, so a ring of it plus hole filling recovers the inside
+    # of a very red wound without letting red background objects through.
+    skin_dilate_px: int = 9
+    # Model path only.
+    model_id: str = "IDEA-Research/grounding-dino-tiny"
+    sam_model_id: str = "facebook/sam-vit-base"
+    model_text: str = "wound"
+    box_threshold: float = 0.30
+    sam_pred_iou_threshold: float = 0.88
+    sam_stability_threshold: float = 0.95
+
+
+@dataclass(frozen=True)
+class GateConfig:
+    """Plausibility limits a candidate has to pass before anything is placed."""
+
+    # A 1 cm laceration on a full-frame arm photo is well under 0.5% of the
+    # frame, so the floor is 0.15% plus an absolute pixel minimum instead.
+    min_area_fraction: float = 0.0015
+    min_absolute_area_px: int = 300
+    max_area_fraction: float = 0.15
+    min_red_excess: float = 2.5
+    min_solidity: float = 0.35
+    max_skin_border_overlap: float = 0.50
+    border_px: int = 2
+    ring_width_px: int = 12
+    # A wound is inside the photograph, not cut off by its edge.
+    reject_frame_touch: bool = True
+
+
+@dataclass(frozen=True)
+class MaskConfig:
+    """How the detected region is turned into a clean binary mask."""
+
+    box_growth: float = 0.18
+    grabcut_iterations: int = 4
+    open_kernel: int = 5
+    close_kernel: int = 9
+
+
+@dataclass(frozen=True)
+class PlacementConfig:
+    """How the band-aid is sized, oriented and fitted to the frame."""
+
+    # A standard adhesive strip is 72 x 19 mm. Sizes are derived in millimetres
+    # from an assumed limb width, then clamped so the strip always covers the wound.
+    strip_length_mm: float = 72.0
+    strip_width_mm: float = 19.0
+    assumed_limb_width_mm: float = 80.0
+    min_cover_factor: float = 1.35
+    max_cover_factor: float = 2.20
+    min_width_factor: float = 1.25
+    min_length_px: int = 40
+    max_image_fraction: float = 0.70
+    taper: float = 0.08
+    rotation_offset_deg: float = 0.0
+    margin_px: int = 6
+
+
+@dataclass(frozen=True)
+class RenderConfig:
+    """Appearance of the synthetic band-aid before it is warped onto the arm."""
+
+    pad_length_fraction: float = 0.38
+    pad_width_fraction: float = 0.70
+    adhesive_color: tuple[float, float, float] = (0.87, 0.77, 0.61)
+    pad_color: tuple[float, float, float] = (0.88, 0.84, 0.76)
+    border_color: tuple[float, float, float] = (0.72, 0.60, 0.44)
+    adhesive_alpha: float = 0.58
+    supersample: int = 4
+
+
+@dataclass(frozen=True)
+class BlendConfig:
+    """How the warped band-aid is made to sit on the skin.
+
+    The order the fields appear in is the order the stages run: black level,
+    colour and light match, shadow, grain, edge.
+    """
+
+    match_black_level: bool = True
+    match_chroma: bool = True
+    # How far the patch's chroma is pulled toward the arm's. Full transfer would
+    # tint a white pad with skin, which looks like a skin-coloured sticker.
+    chroma_strength: float = 0.72
+    luminance_clamp: tuple[float, float] = (0.60, 1.40)
+    shading_strength: float = 0.75
+    contact_opacity: float = 0.26
+    cast_opacity: float = 0.34
+    ambient_opacity: float = 0.14
+    cast_offset: float = 0.08
+    add_grain: bool = True
+    # The photo is never as sharp as a freshly drawn sprite; softening the patch
+    # by about a pixel is the difference between "in the photo" and "on the photo".
+    soften_sigma: float = 0.6
+    feather_erode_px: int = 3
+    feather_blur_sigma: float = 3.2
+    seamless_clone: bool = False
+    clone_weight: float = 0.35
+
+
+@dataclass(frozen=True)
+class Settings:
+    """Every setting the pipeline reads."""
+
+    detection: DetectionConfig = field(default_factory=DetectionConfig)
+    gates: GateConfig = field(default_factory=GateConfig)
+    mask: MaskConfig = field(default_factory=MaskConfig)
+    placement: PlacementConfig = field(default_factory=PlacementConfig)
+    render: RenderConfig = field(default_factory=RenderConfig)
+    blend: BlendConfig = field(default_factory=BlendConfig)
+    # Long side of the images written to disk. Large phone photos are downscaled
+    # so the demo runs in seconds; the geometry is scale invariant.
+    output_long_side: int = 1400
+
+    def with_overrides(self, **sections: object) -> "Settings":
+        """Return a copy with whole config sections replaced."""
+        return replace(self, **sections)

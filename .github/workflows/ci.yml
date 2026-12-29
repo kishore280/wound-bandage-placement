@@ -1,0 +1,30 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+          pip install -e .
+      - name: Tests
+        run: pytest
+      - name: End-to-end on a drawn arm
+        run: |
+          bandage synthetic --out outputs/synthetic_arm.png
+          bandage place --image outputs/synthetic_arm.png --out outputs/ci --label synthetic
+          test -s outputs/ci/synthetic/compare.png

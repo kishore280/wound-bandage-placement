@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wound-bandage-placement"
+version = "1.0.0"
+description = "Find a wound on an arm photograph and place a band-aid on it so it looks placed."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Kishore M" }]
+dependencies = [
+    "numpy==2.2.6",
+    "opencv-python-headless==5.1.0.95",
+]
+
+[project.optional-dependencies]
+# The optional detector path. Not installed by default: it pulls in torch and a
+# few hundred megabytes of weights, and the default path needs none of it.
+model = ["torch>=2.4", "transformers>=4.44"]
+dev = ["pytest==8.3.4"]
+
+[project.scripts]
+bandage = "wound_bandage.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

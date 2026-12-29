@@ -1,0 +1,34 @@
+{
+  "sample": "forearm_abrasion",
+  "source": "samples/forearm_abrasion.jpg",
+  "detector": "color",
+  "image_size": [
+    562,
+    1000
+  ],
+  "wound_center": [
+    259.9,
+    508.0
+  ],
+  "wound_length_px": 171.7,
+  "wound_width_px": 134.5,
+  "wound_angle_deg": 126.0,
+  "bandage_length_px": 377.7,
+  "bandage_width_px": 168.1,
+  "bandage_angle_deg": 126.0,
+  "metrics": {
+    "wound_px": 16802,
+    "exposed_px": 0,
+    "over_px": 38964,
+    "covered_px": 16802,
+    "exposed_fraction": 0.0,
+    "over_fraction": 2.3190096417093202,
+    "coverage_index": 2.3190096417093202
+  },
+  "realism": {
+    "seam_delta_e00": 2.166434061685229,
+    "boundary_gradient_ratio": 4.24082088470459,
+    "noise_sigma_ratio": 1.3689617560375362
+  },
+  "warnings": []
+}

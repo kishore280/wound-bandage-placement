@@ -1,0 +1,5 @@
+# Optional: only needed for `--detector model` (GroundingDINO + SAM).
+# Several hundred megabytes of weights are downloaded on first use.
+-r requirements.txt
+torch>=2.4
+transformers>=4.44

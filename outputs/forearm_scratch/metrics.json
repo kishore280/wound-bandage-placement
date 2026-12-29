@@ -1,0 +1,34 @@
+{
+  "sample": "forearm_scratch",
+  "source": "samples/forearm_scratch.jpg",
+  "detector": "color",
+  "image_size": [
+    1000,
+    750
+  ],
+  "wound_center": [
+    263.6,
+    387.8
+  ],
+  "wound_length_px": 149.0,
+  "wound_width_px": 82.2,
+  "wound_angle_deg": 100.9,
+  "bandage_length_px": 327.8,
+  "bandage_width_px": 102.8,
+  "bandage_angle_deg": 100.9,
+  "metrics": {
+    "wound_px": 8911,
+    "exposed_px": 0,
+    "over_px": 21716,
+    "covered_px": 8911,
+    "exposed_fraction": 0.0,
+    "over_fraction": 2.4369879923689823,
+    "coverage_index": 2.4369879923689823
+  },
+  "realism": {
+    "seam_delta_e00": 1.8266590736976769,
+    "boundary_gradient_ratio": 3.3800406455993652,
+    "noise_sigma_ratio": 1.3215874572089832
+  },
+  "warnings": []
+}
