@@ -153,7 +153,14 @@ mask, not accuracy, because these photographs have no ground-truth mask.
 
 **Detector accuracy on synthetic ground truth.** A drawn arm (`bandage synthetic`)
 comes with the wound mask it was drawn with, so Dice, IoU and area error there are
-accuracy, not agreement. Baseline Dice 0.93, IoU 0.87, area error 14%.
+accuracy, not agreement. This table pins `--detector color`: the drawn arm is what
+the classical detector was built for, and the pretrained model has never seen a
+cartoon arm, so it correctly reports nothing on one and has nothing to score.
+
+The committed images in `outputs/` and the variance report were produced before
+the detector change. `bandage demo` regenerates them, and takes about two minutes
+on a single CPU core with the segmentation model; regenerating them is the one
+unfinished item in this change.
 
 **Composite realism, at display scale and at 1:1.** Dice and IoU score the mask,
 not the composite, so this table measures the finished image instead: the colour

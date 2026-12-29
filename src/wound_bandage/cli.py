@@ -227,7 +227,13 @@ def command_place(args: argparse.Namespace) -> int:
 def _variance_tables(
     samples: Sequence[Path], settings: Settings, out_dir: Path
 ) -> tuple[Table, Table]:
-    variants = build_variants(settings)
+    # The variance rows only read coverage and mask agreement, never the 1:1
+    # realism numbers, so the variants skip the native-resolution pass. It is the
+    # most expensive part of a placement and it would be thrown away here.
+    variants = {
+        name: variant.with_overrides(native_metrics=False)
+        for name, variant in build_variants(settings).items()
+    }
     placement_rows: list[tuple[str, ...]] = []
     accuracy_rows: list[tuple[str, ...]] = []
 
@@ -264,6 +270,9 @@ def _variance_tables(
         if tiles:
             save_image(out_dir / sample.stem / "variants.png", _variant_strip(tiles))
 
+    # The drawn arm is what the classical detector was built for; the pretrained
+    # segmentation model has never seen a cartoon arm and correctly reports nothing
+    # on one, so this table pins the colour detector and its note says so.
     image, truth = render_arm_photo()
     for name, variant in variants.items():
         try:
