@@ -13,7 +13,7 @@ The model works at 320px, so a 4000px photo puts a 1 cm wound on two pixels: the
 frame is run whole and again in four half-frame crops, combined by maximum. The
 mask must then pass assertions, not tuned thresholds: non-empty, 0.15% to 15% of
 the frame, clear of the frame edge, one dominant region. If it fails, the program
-exits with the reason and writes nothing.
+exits with the reason.
 
 When automatic detection cannot see a small wound, a tap does: `--point` names it,
 the model finds the boundary in a crop around the tap, and a region

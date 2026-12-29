@@ -93,3 +93,25 @@ region at all, not a small one. It would however start admitting clean skin: at 
 3x3 tile grid the crossed-arms photo produces a 133px region, and a floor of 150px
 would let it through. The floor stays at 300px, and that is the measurement it is
 based on.
+
+## Seeded mode on the four automatic misses
+
+`--point X,Y` names the wound; the pipeline snaps the tap to the strongest local
+anomaly within the radius and finds the boundary in a crop around it.
+
+| photo | automatic | seeded | path | coverage index | wound exposed |
+|---|---|---|---|---|---|
+| `w06_finger_blood.jpg` | refused (empty mask) | placed | seeded-refinement | 1.98 | 0.0% |
+| `w04_palm_burn.jpg` | refused (empty mask) | placed | seeded-refinement | 2.25 | 0.0% |
+| `w03_hand_stitches.jpg` | refused (empty mask) | placed | seeded-refinement | 1.91 | 0.0% |
+| `w09_finger_tissue.jpg` | refused (empty mask) | placed | seeded-refinement | 1.54 | 0.0% |
+
+Three taps on clean skin (`c02_palm_clean`, `c01_hand_dark`, `c05_arm_skin`) all
+refuse: the model found nothing, GrabCut found no boundary and the local contrast
+region was empty. The coverage index is above 1 because a standard 72x19 mm strip
+is much larger than a 10px lesion; that is a sizing limitation, not a mask error,
+and the wound is fully covered in all four.
+
+All four went through the refinement path rather than the model: inside the crop
+the model returns 0.03-0.93 probability but a region near the tap only on the soot
+patch in `w04`, and even there the refinement took over.
