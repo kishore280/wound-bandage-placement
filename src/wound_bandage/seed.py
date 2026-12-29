@@ -72,7 +72,9 @@ def _window(
     """
     height, width = shape[:2]
     side = int(round(12.0 * radius))
-    side = max(160, min(side, min(height, width)))
+    # The window never exceeds the frame: a 160px floor on a 100px photograph would
+    # put the crop outside the image.
+    side = min(max(160, side), min(height, width))
     x, y = seed
     x0 = int(round(min(max(0.0, x - side / 2), width - side)))
     y0 = int(round(min(max(0.0, y - side / 2), height - side)))
@@ -151,6 +153,87 @@ def _lab(image: np.ndarray) -> np.ndarray:
     return lab
 
 
+def _snap(
+    image: np.ndarray, seed: tuple[float, float], radius: float
+) -> tuple[float, float]:
+    """Move the seed to the most lesion-like pixel within the tap radius.
+
+    Lesion-like is the CIELAB distance from the median colour of the ring around the
+    tap: a dark scab, a red incision and a blood spot all stand out that way, and
+    flat skin does not. The move is bounded by the radius, so a tap cannot jump to a
+    different part of the photograph.
+    """
+    h, w = image.shape[:2]
+    x, y = int(round(seed[0])), int(round(seed[1]))
+    reach = max(6, int(round(radius * 1.5)))
+    x0, x1 = max(0, x - reach), min(w, x + reach + 1)
+    y0, y1 = max(0, y - reach), min(h, y + reach + 1)
+    patch = _lab(image[y0:y1, x0:x1])
+    local = np.zeros(patch.shape[:2], np.uint8)
+    cv2.circle(local, (x - x0, y - y0), reach, 1, -1)
+    ring = np.zeros(patch.shape[:2], np.uint8)
+    cv2.circle(ring, (x - x0, y - y0), int(reach * 1.6) + 3, 1, -1)
+    ring[local > 0] = 0
+    if ring.sum() == 0 or local.sum() == 0:
+        return seed
+    reference = np.median(patch[ring > 0].reshape(-1, 3), axis=0)
+    distance = np.linalg.norm(patch - reference.reshape(1, 1, 3), axis=2)
+    distance[local == 0] = 0
+    dy, dx = np.unravel_index(int(np.argmax(distance)), distance.shape)
+    return float(x0 + dx), float(y0 + dy)
+
+
+def _nearest_component(mask: np.ndarray, seed: tuple[int, int], radius: float) -> np.ndarray:
+    """The component of ``mask`` closest to the seed, if one is close enough.
+
+    A tap lands near the wound rather than on one particular pixel, so requiring the
+    seed to be inside the component throws away good detections a few pixels away.
+    """
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
+    if count <= 1:
+        return np.zeros_like(mask)
+    x, y = seed
+    best, best_distance = None, float("inf")
+    for label in range(1, count):
+        if stats[label, cv2.CC_STAT_AREA] < 16:
+            continue
+        ys, xs = np.nonzero(labels == label)
+        if not len(xs):
+            continue
+        distance = float(np.min(np.hypot(xs - x, ys - y)))
+        if distance < best_distance:
+            best, best_distance = label, distance
+    if best is None or best_distance > max(4.0, radius * 2.0):
+        return np.zeros_like(mask)
+    return (labels == best).astype(np.uint8)
+
+
+def _contrast_region(crop: np.ndarray, seed: tuple[int, int], radius: float) -> np.ndarray:
+    """Pixels near the seed that differ from the local skin, as a region.
+
+    Used when GrabCut finds no boundary: thresholds the CIELAB distance from the
+    median colour of an annulus around the seed, inside a disc of one radius.
+    """
+    h, w = crop.shape[:2]
+    lab = _lab(crop)
+    x, y = seed
+    annulus = np.zeros((h, w), np.uint8)
+    cv2.circle(annulus, (x, y), max(6, int(round(radius * 2.5))), 1, -1)
+    inner = np.zeros((h, w), np.uint8)
+    cv2.circle(inner, (x, y), max(4, int(round(radius))), 1, -1)
+    annulus[inner > 0] = 0
+    if annulus.sum() == 0:
+        return np.zeros((h, w), np.uint8)
+    reference = np.median(lab[annulus > 0].reshape(-1, 3), axis=0)
+    distance = np.linalg.norm(lab - reference.reshape(1, 1, 3), axis=2)
+    candidate = ((distance > 2 * MIN_SEED_DELTA_E) & (inner > 0)).astype(np.uint8)
+    candidate = cv2.morphologyEx(candidate, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
+    count, labels = cv2.connectedComponents(candidate, connectivity=8)
+    if count > 1 and candidate[y, x] > 0:
+        return fill_holes((labels == labels[y, x]).astype(np.uint8))
+    return np.zeros((h, w), np.uint8)
+
+
 def _region_contrast(lab_crop: np.ndarray, mask: np.ndarray) -> float:
     """How far the segmented region sits from the skin immediately around it."""
     if mask.sum() == 0:
@@ -203,6 +286,10 @@ def seeded_wound_mask(
             raise ImplausibleMaskError(
                 f"the seed ({sx:.0f}, {sy:.0f}) is outside the {width}x{height} photograph"
             )
+        # A tap is approximate, so the seed snaps to the strongest local anomaly
+        # within the user's radius. On clean skin there is no such anomaly and the
+        # snap stays put, which is what keeps the refusal honest.
+        sx, sy = _snap(image, (sx, sy), radius)
         x0, y0, x1, y1 = _window((height, width), (sx, sy), radius)
         crop = image[y0:y1, x0:x1]
         cx, cy = int(round(sx - x0)), int(round(sy - y0))
@@ -210,10 +297,7 @@ def seeded_wound_mask(
         # The seed patch against the annulus around it: is there anything here?
         probability = _pass(crop, config.onnx)
         model_mask = fill_holes(largest_component((probability >= config.onnx.threshold).astype(np.uint8)))
-        local = np.zeros_like(model_mask)
-        count, labels = cv2.connectedComponents(model_mask, connectivity=8)
-        if count > 1 and model_mask[cy, cx] > 0:
-            local = (labels == labels[cy, cx]).astype(np.uint8)
+        local = _nearest_component(model_mask, (cx, cy), radius)
         if local.sum() < 16:
             # The model found nothing at the seed: refine from the seed instead.
             refined = _refine(crop, (cx, cy), radius)
@@ -227,11 +311,20 @@ def seeded_wound_mask(
                 local = refined
                 sources.append("seeded-refinement")
             else:
-                notes.append(
-                    f"nothing at the seed ({sx:.0f}, {sy:.0f}): the model returned no "
-                    "region and the seeded refinement could not find a boundary"
-                )
-                continue
+                # Second strategy: a local contrast region. GrabCut needs a real
+                # edge and collapses on a lesion a few pixels across, which is
+                # exactly the case a tap exists for.
+                refined = _contrast_region(crop, (cx, cy), radius)
+                if refined[cy, cx] > 0 and refined.sum() >= 16:
+                    local = refined
+                    sources.append("seeded-refinement")
+                else:
+                    notes.append(
+                        f"nothing at the seed ({sx:.0f}, {sy:.0f}): the model returned no "
+                        "region, GrabCut found no boundary, and the local contrast "
+                        "region was empty"
+                    )
+                    continue
         else:
             sources.append("seeded-model")
 
@@ -284,6 +377,15 @@ def detect_wound_seeded(
     r = radius if radius > 0 else 0.015 * min(image.shape[:2])
     seeded = seeded_wound_mask(image, points, r, config)
     mask = seeded.mask
+    # A tap on a lesion a few pixels across produces a box the refinement cannot
+    # work in, so the mask is grown to a workable minimum. That is a few pixels of
+    # room, not a guess at the wound's true size.
+    ys, xs = np.nonzero(mask)
+    if len(xs):
+        small = min(int(xs.max() - xs.min()), int(ys.max() - ys.min()))
+        if small < 12:
+            grow = int(np.ceil((12 - small) / 2)) + 1
+            mask = cv2.dilate(mask, np.ones((2 * grow + 1, 2 * grow + 1), np.uint8))
     ys, xs = np.nonzero(mask)
     box = (int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1)
     skin = skin_mask(image, config)

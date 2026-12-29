@@ -54,6 +54,29 @@ healthy feet. It is still in the tree behind `--detector color` as a
 demonstration, and the table below says what it is worth, but it is not a path
 anyone should use.
 
+## Seeded mode, when automatic detection is not enough
+
+```bash
+bandage place --image photo.jpg --out outputs --point 640,480 --radius 40
+```
+
+`--point X,Y` (repeatable) and `--radius` skip detection: the caller taps the wound
+and the pipeline finds its boundary in a crop around the tap. The tap is snapped to
+the strongest local anomaly within the radius, so an approximate tap works and a tap
+on flat skin stays where it is. The mask then comes from the segmentation model if it
+fires inside that crop (`seeded-model`), and otherwise from a seeded refinement
+(`seeded-refinement`: GrabCut, then a local contrast region when GrabCut finds no
+edge). Either way the region has to differ from the skin around it by at least 8
+CIEDE2000 units, which is what makes a tap on clean skin refuse instead of dressing
+it. `metrics.json` and the console line say which of the three happened.
+
+Why it exists, in one sentence with the measurement behind it: the model was trained
+on ulcer-type wound beds, and on casual photographs of small wounds it returns 0.05
+to 0.20 probability even for a native-resolution crop centred on the wound
+(`outputs/web_report.md`), so no tiling or threshold change recovers them. On the
+four web photographs automatic detection misses, a tap produces a placed dressing on
+all four; three taps on clean skin all refuse.
+
 ## How it works
 
 **Detect.** The frame is run through the segmentation model twice: once whole and

@@ -17,6 +17,10 @@ pass assertions, not tuned thresholds: non-empty, 0.15% to 15% of the frame, cle
 of the frame edge, one dominant region. If it fails, the program exits with the
 reason and writes nothing.
 
+When automatic detection cannot see a small wound, a tap does: `--point` names the
+wound, the model finds its boundary in a crop around it, and a region that does not
+differ from the surrounding skin is refused rather than dressed.
+
 Downstream is deterministic: the mask becomes a minimum-area rectangle; the
 dressing is sized in millimetres from a real 72 by 19 mm strip, the limb's
 visible width being the only scale the photo carries; it is drawn, warped with a
