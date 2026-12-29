@@ -13,22 +13,24 @@
   "wound_length_px": 328.7,
   "wound_width_px": 122.6,
   "wound_angle_deg": 134.8,
-  "bandage_length_px": 700.0,
-  "bandage_width_px": 184.7,
+  "bandage_length_px": 616.0,
+  "bandage_width_px": 162.6,
   "bandage_angle_deg": 134.8,
   "metrics": {
     "wound_px": 27238,
-    "exposed_px": 0,
-    "over_px": 90798,
-    "covered_px": 27238,
-    "exposed_fraction": 0.0,
-    "over_fraction": 3.3335046626037155,
-    "coverage_index": 3.3335046626037155
+    "exposed_px": 77,
+    "over_px": 63969,
+    "covered_px": 27161,
+    "exposed_fraction": 0.0028269329613040605,
+    "over_fraction": 2.3485204493722005,
+    "coverage_index": 2.357001248256113
   },
   "realism": {
-    "seam_delta_e00": 1.580547053679334,
-    "boundary_gradient_ratio": 5.3727498054504395,
-    "noise_sigma_ratio": 1.7153350177160513
+    "seam_delta_e00": 0.4769224716807876,
+    "boundary_gradient_ratio": 4.076608180999756,
+    "noise_sigma_ratio": 1.7232357611620772
   },
-  "warnings": []
+  "warnings": [
+    "band-aid shrunk to stay on the arm (only 94% of it was on skin)"
+  ]
 }

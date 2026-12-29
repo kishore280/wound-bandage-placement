@@ -19,16 +19,16 @@
   "metrics": {
     "wound_px": 16802,
     "exposed_px": 0,
-    "over_px": 38964,
+    "over_px": 38760,
     "covered_px": 16802,
     "exposed_fraction": 0.0,
-    "over_fraction": 2.3190096417093202,
-    "coverage_index": 2.3190096417093202
+    "over_fraction": 2.3068682299726224,
+    "coverage_index": 2.3068682299726224
   },
   "realism": {
-    "seam_delta_e00": 2.166434061685229,
-    "boundary_gradient_ratio": 4.24082088470459,
-    "noise_sigma_ratio": 1.3689617560375362
+    "seam_delta_e00": 2.051550816764509,
+    "boundary_gradient_ratio": 3.633756637573242,
+    "noise_sigma_ratio": 1.397574496368217
   },
   "warnings": []
 }

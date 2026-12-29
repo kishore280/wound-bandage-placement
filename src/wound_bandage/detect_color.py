@@ -33,6 +33,7 @@ class Detection:
     score: np.ndarray
     source: str
     arm_width_px: float
+    limb_mask: np.ndarray
 
 
 def skin_mask(image: np.ndarray, config: DetectionConfig) -> np.ndarray:
@@ -203,4 +204,5 @@ def detect_wound(
         score=score,
         source="color",
         arm_width_px=arm_width_px(skin),
+        limb_mask=arm_region(skin),
     )

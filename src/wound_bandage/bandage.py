@@ -47,9 +47,25 @@ def render_bandage(length_px: int, width_px: int, config: RenderConfig) -> np.nd
 
     sprite = np.zeros((width, length, 4), np.float32)
     body = _rounded_rect((width, length), width // 2)
+
+    # A real dressing is pressed on by hand: its edges are not a perfect pill and
+    # its material is not perfectly even. A couple of percent of low-frequency
+    # variation along the strip is what stops the silhouette reading as vector art.
+    columns = np.arange(length, dtype=np.float32)
+    rows = np.arange(width, dtype=np.float32)[:, None]
+    wobble = (
+        1.0
+        + 0.022 * np.sin(2.0 * np.pi * columns / length * 1.7 + 0.6)
+        + 0.012 * np.sin(2.0 * np.pi * columns / length * 3.9 + 2.1)
+    )
+    half_width = (width / 2.0) * wobble
+    inside = np.abs(rows - width / 2.0) <= half_width[None, :]
+    body = np.where(inside, body, 0).astype(np.uint8)
+    unevenness = 1.0 + 0.028 * np.sin(2.0 * np.pi * columns / length * 0.9 + 1.4)
     sprite[..., 0] = config.adhesive_color[2]
     sprite[..., 1] = config.adhesive_color[1]
     sprite[..., 2] = config.adhesive_color[0]
+    sprite[..., :3] *= unevenness[None, :, None]
     sprite[..., 3] = (body > 0).astype(np.float32) * config.adhesive_alpha
 
     # Form shading across the strip: a dressing wrapped over a limb is brighter
@@ -127,6 +143,16 @@ def render_bandage(length_px: int, width_px: int, config: RenderConfig) -> np.nd
             if body[y, x] == 0:
                 continue
             sprite[y : y + dot, x : x + dot, :3] *= 0.78
+
+    # A non-repeating break-up over the whole strip, so the adhesive is not one
+    # flat field of colour at 1:1. A small noise grid upsampled smoothly is
+    # cheaper than a texture and has no visible repeat.
+    break_up = cv2.resize(
+        np.random.default_rng(4).normal(0.0, 1.0, (18, 50)).astype(np.float32),
+        (length, width),
+        interpolation=cv2.INTER_CUBIC,
+    )
+    sprite[..., :3] *= np.clip(1.0 + 0.012 * break_up[..., None], 0.94, 1.06)
 
     grain = np.random.default_rng(0).normal(0.0, 0.015, size=(width, length, 1)).astype(np.float32)
     sprite[..., :3] = np.clip(sprite[..., :3] + grain * (sprite[..., 3:4] > 0), 0.0, 1.0)

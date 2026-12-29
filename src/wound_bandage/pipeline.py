@@ -18,6 +18,7 @@ from .geometry import (
     WoundGeometry,
     fit_inside,
     measure_wound,
+    placement_mask,
     plan_placement,
 )
 from .imageio import downscale, load_image, save_image, side_by_side
@@ -61,6 +62,24 @@ def run_placement(image: np.ndarray, settings: Settings) -> PlacementResult:
         geometry, settings.placement, image.shape, detection.arm_width_px
     )
     placement = fit_inside(placement, image.shape, settings.placement.margin_px)
+    warnings: list[str] = []
+
+    # A dressing wider than the limb hangs off its edge. Shrink until nearly all of
+    # it is on skin, which is what a person applying it would do.
+    if detection.limb_mask is not None and detection.limb_mask.any():
+        for _ in range(5):
+            footprint = placement_mask(placement, image.shape) > 0
+            on_skin = float((footprint & (detection.limb_mask > 0)).sum()) / max(
+                int(footprint.sum()), 1
+            )
+            if on_skin >= 0.97:
+                break
+            placement = fit_inside(
+                placement.scaled(0.88), image.shape, settings.placement.margin_px
+            )
+            warnings.append(
+                f"band-aid shrunk to stay on the arm (only {on_skin:.0%} of it was on skin)"
+            )
 
     sprite = render_bandage(placement.length, placement.width, settings.render)
     blend = composite(image, sprite, placement, settings.blend, wound_mask)
@@ -81,7 +100,7 @@ def run_placement(image: np.ndarray, settings: Settings) -> PlacementResult:
         metrics=metrics,
         realism=realism,
         detector=detection.source,
-        warnings=blend.warnings,
+        warnings=tuple(warnings) + blend.warnings,
     )
 
 

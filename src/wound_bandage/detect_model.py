@@ -18,7 +18,7 @@ import cv2
 import numpy as np
 
 from .config import DetectionConfig
-from .detect_color import Detection, arm_width_px, skin_mask
+from .detect_color import Detection, arm_region, arm_width_px, skin_mask
 from .errors import ModelUnavailableError, NoWoundFoundError
 from .mask import distance_peak
 
@@ -103,4 +103,5 @@ def detect_wound_model(image: np.ndarray, config: DetectionConfig) -> Detection:
         score=np.zeros(image.shape[:2], np.float32),
         source=f"model:{config.model_id.split('/')[-1]}",
         arm_width_px=arm_width_px(skin_mask(image, config)),
+        limb_mask=arm_region(skin_mask(image, config)),
     )
