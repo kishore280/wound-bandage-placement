@@ -1,6 +1,6 @@
 {
   "sample": "forearm_abrasion_day2",
-  "source": "samples/forearm_abrasion_day2.jpg",
+  "source": "/tmp/one/forearm_abrasion_day2.jpg",
   "detector": "onnx:woundvision-v6-stage1",
   "image_size": [
     787,
@@ -32,9 +32,9 @@
   },
   "warnings": [],
   "realism_native": {
-    "seam_delta_e00": 11.20742848285177,
-    "boundary_gradient_ratio": 2.9006147384643555,
-    "noise_sigma_ratio": 1.1151838602245194
+    "seam_delta_e00": 11.20625579074944,
+    "boundary_gradient_ratio": 2.8975605964660645,
+    "noise_sigma_ratio": 1.11725131009234
   },
   "native_size": [
     1920,

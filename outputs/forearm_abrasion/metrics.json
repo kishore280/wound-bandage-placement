@@ -1,6 +1,6 @@
 {
   "sample": "forearm_abrasion",
-  "source": "samples/forearm_abrasion.jpg",
+  "source": "/tmp/one/forearm_abrasion.jpg",
   "detector": "onnx:woundvision-v6-stage1",
   "image_size": [
     787,

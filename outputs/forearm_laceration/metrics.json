@@ -1,6 +1,6 @@
 {
   "sample": "forearm_laceration",
-  "source": "samples/forearm_laceration.jpg",
+  "source": "/tmp/one/forearm_laceration.jpg",
   "detector": "onnx:woundvision-v6-stage1",
   "image_size": [
     1400,
