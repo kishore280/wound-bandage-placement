@@ -132,9 +132,9 @@ def test_px_per_mm_is_clamped_because_the_limb_ruler_can_fail():
     assert 0.5 <= _px_per_mm(_skin(), DetectionConfig()) <= 20.0
 
 
-def test_the_snap_is_off_by_default():
-    """It moved no outcome on this project's photographs, so it is opt-in."""
-    assert OnnxConfig().refine is False
+def test_the_snap_is_on_by_default():
+    """It is what keeps the darkest clean hand in the web set under the area floor."""
+    assert OnnxConfig().refine is True
 
 
 def test_the_default_detector_is_trace_and_color_still_reaches_the_old_one():

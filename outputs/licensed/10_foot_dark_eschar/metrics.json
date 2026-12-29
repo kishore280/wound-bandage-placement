@@ -7,28 +7,28 @@
     331
   ],
   "wound_center": [
-    186.7,
-    159.7
+    185.9,
+    161.4
   ],
-  "wound_length_px": 120.1,
-  "wound_width_px": 83.2,
-  "wound_angle_deg": 107.9,
+  "wound_length_px": 110.8,
+  "wound_width_px": 80.0,
+  "wound_angle_deg": 104.0,
   "bandage_length_px": 216.3,
-  "bandage_width_px": 98.2,
-  "bandage_angle_deg": 107.9,
+  "bandage_width_px": 94.5,
+  "bandage_angle_deg": 104.0,
   "metrics": {
-    "wound_px": 7849,
+    "wound_px": 7077,
     "exposed_px": 0,
-    "over_px": 10848,
-    "covered_px": 7849,
+    "over_px": 10999,
+    "covered_px": 7077,
     "exposed_fraction": 0.0,
-    "over_fraction": 1.3820868900496879,
-    "coverage_index": 1.3820868900496879
+    "over_fraction": 1.5541896283736045,
+    "coverage_index": 1.5541896283736045
   },
   "realism": {
-    "seam_delta_e00": 1.1998269769342862,
-    "boundary_gradient_ratio": 1.2825807332992554,
-    "noise_sigma_ratio": 1.2491821202617144
+    "seam_delta_e00": 0.28153574317467384,
+    "boundary_gradient_ratio": 1.294657826423645,
+    "noise_sigma_ratio": 1.2515552204404443
   },
   "warnings": []
 }

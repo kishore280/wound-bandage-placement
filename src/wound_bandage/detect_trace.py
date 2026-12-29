@@ -1,35 +1,14 @@
-"""WoundTrace: the default wound segmenter, and the one that was trained for casual photos.
+"""WoundTrace: the wound segmenter trained on smartphone photos with healthy-skin negatives.
 
-The first model this project shipped (WoundVision V6, :mod:`wound_bandage.detect_onnx`)
-was trained on clinical ulcer beds. It segments those well and does not recognise a
-casual abrasion or a drop of blood at any resolution, which is measured in the README.
-WoundTrace (github.com/woooj02/woundtrace) was trained for the gap: FUSeg 2021, the
-smartphone wound cohort CO2Wounds-V2, 1,242 healthy-feet photographs as explicit
-no-wound negatives, and 500 synthetic photographs. Its model card reports held-back
-Dice 0.905 and, on its own held-out healthy set, no outline on any of 1,378 photos.
+Three details are copied from the upstream inference code rather than re-derived,
+because the input pipeline has to match training: letterbox to 512 with the aspect
+ratio kept, ImageNet mean and standard deviation after a 1/255 scale and an RGB
+swap, and the logit clipped to plus or minus 30 before the sigmoid. The threshold is
+0.5 on that probability.
 
-Three things are deliberately copied from their inference code rather than
-re-derived, because the input pipeline has to match training:
-
-* **letterbox to 512**, aspect preserved and anchored top-left on a black square, not
-  a stretch. A stretch changes the shape of the wound, which is the thing being
-  segmented;
-* **ImageNet mean and standard deviation** after a 1/255 scale and an RGB swap;
-* **the logit is clipped to ±30** before the sigmoid, then the probability map is
-  resized back to the photo, and the threshold is 0.5 on that probability.
-
-On top of the model's own outline there is an optional GrabCut snap, which is also
-theirs: the model's probability map seeds GrabCut (sure wound above 0.9, likely wound
-above 0.5, likely skin from 0.1, background beyond an 8 mm ring) so the boundary
-follows the colour edge at full resolution. They measured 0.800 to 0.819 Dice from
-it. It can be switched off (``--no-refine``) so its effect on these photographs is
-measured rather than assumed.
-
-The weights are not in this repository. They are downloaded on first use and checked
-against a pinned SHA-256 and byte size. The repository is MIT; the weights are
-non-commercial, because part of their training data (CO2Wounds-V2) is CC BY-NC. That
-is recorded in ``samples/licensed/LICENCES.md`` and in the README, and it is the
-reason this detector is shipped for demonstration rather than for use on patients.
+The weights are downloaded on first use and checked against a pinned SHA-256 and
+byte size. The repository is MIT and the weights are non-commercial; see
+``samples/licensed/LICENCES.md``.
 """
 
 from __future__ import annotations
@@ -51,8 +30,7 @@ from .errors import ImplausibleMaskError
 from .gates import GateResult
 from .mask import fill_holes
 
-# wooojo02/woundtrace at a5726a2e67f073d6c3e17251807980485569ceb3. The commit is
-# pinned in the URL as well as the hash, so a force-push to their main cannot change
+# Pinned in the URL as well as the hash, so a force-push upstream cannot change
 # what this download means.
 MODEL_TRACE = ModelSpec(
     name="WoundTrace wound_seg (LR-ASPP, MobileNetV3-Large, 512x512, 1 output channel)",
@@ -77,16 +55,15 @@ MODEL_TRACE = ModelSpec(
 _MEAN = np.array([0.485, 0.456, 0.406], np.float32).reshape(3, 1, 1)
 _STD = np.array([0.229, 0.224, 0.225], np.float32).reshape(3, 1, 1)
 
-# The limb is assumed to be 80 mm across for the dressing's millimetre sizing, and
-# the GrabCut ring is measured in millimetres too, so the same assumption gives the
-# pixels per millimetre. Clamped, because the ruler is a skin band and can fail.
+# The same 80 mm limb assumption that sizes the dressing gives the pixels per
+# millimetre the GrabCut ring needs. Clamped: the ruler is a skin band and can fail.
 _MIN_PX_PER_MM = 0.5
 _MAX_PX_PER_MM = 20.0
 _ASSUMED_LIMB_MM = 80.0
 
 
 def _letterbox(image: np.ndarray, size: int) -> tuple[np.ndarray, int, int]:
-    """The model's input: BGR uint8 in, a normalised NCHW blob and the used box out."""
+    """Normalised NCHW blob, and the height and width actually used inside it."""
     height, width = image.shape[:2]
     scale = size / max(height, width)
     used_h, used_w = round(height * scale), round(width * scale)
@@ -115,13 +92,7 @@ def wound_probability_trace(image: np.ndarray, config: OnnxConfig) -> np.ndarray
 
 
 def grabcut_snap(image: np.ndarray, probability: np.ndarray, px_per_mm: float) -> np.ndarray:
-    """Snap the model's outline to the colour edge, seeded by its probabilities.
-
-    This is the WoundTrace refinement step, kept in their terms: sure foreground above
-    0.9, probable foreground above 0.5, probable background elsewhere inside the
-    window, and definite background beyond an 8 mm ring around the proposal. Three
-    GrabCut iterations, then the sure and probable foreground come back as the mask.
-    """
+    """GrabCut seeded by the probability map: sure foreground above 0.9, background beyond an 8 mm ring."""
     blob = (probability > 0.5).astype(np.uint8)
     if not blob.any():
         return blob
@@ -150,8 +121,7 @@ def grabcut_snap(image: np.ndarray, probability: np.ndarray, px_per_mm: float) -
             cv2.GC_INIT_WITH_MASK,
         )
     except cv2.error:
-        # GrabCut needs both classes present in the window; when it cannot run, the
-        # model's own outline is the honest answer rather than a guess.
+        # GrabCut needs both classes in the window; when it cannot run, keep the model's outline.
         return blob
     out = np.zeros(probability.shape, np.uint8)
     out[y0:y1, x0:x1] = np.isin(gc, (cv2.GC_FGD, cv2.GC_PR_FGD)).astype(np.uint8)
@@ -167,14 +137,13 @@ def _px_per_mm(image: np.ndarray, config: DetectionConfig) -> float:
 def wound_mask_trace(
     image: np.ndarray, config: DetectionConfig, probability: np.ndarray | None = None
 ) -> np.ndarray:
-    """The model's mask: threshold, optional GrabCut snap, small blobs dropped, holes filled."""
+    """Threshold, optional snap, blobs under 0.02% of the frame dropped, holes filled."""
     if probability is None:
         probability = wound_probability_trace(image, config.onnx)
     mask = (probability > config.onnx.threshold).astype(np.uint8)
     if config.onnx.refine:
         mask = grabcut_snap(image, probability, _px_per_mm(image, config))
-    # Their post-processing drops specks under 0.02% of the frame; the assertions
-    # downstream are the stricter check, this only stops GrabCut from adding crumbs.
+    # Stops GrabCut crumbs reaching the assertions, which are the stricter check.
     count, labels, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
     keep = [
         index
@@ -191,7 +160,7 @@ def wound_mask_trace(
 def detect_wound_trace(
     image: np.ndarray, config: DetectionConfig, gates: GateConfig
 ) -> Detection:
-    """Segment the wound with WoundTrace, or raise with the reason."""
+    """A Detection, or ImplausibleMaskError with the assertion that failed."""
     probability = wound_probability_trace(image, config.onnx)
     mask = wound_mask_trace(image, config, probability)
     assert_plausible(mask, gates)
@@ -211,7 +180,7 @@ def detect_wound_trace(
 def diagnose_wound_trace(
     image: np.ndarray, config: DetectionConfig, gates: GateConfig
 ) -> Diagnosis:
-    """The same segmentation, reported as a diagnosis instead of raised."""
+    """The same run as a Diagnosis, for the reports."""
     probability = wound_probability_trace(image, config.onnx)
     mask = wound_mask_trace(image, config, probability)
     _, _, skin_fraction = _limb_reference(image, config)

@@ -25,7 +25,7 @@ Downstream is deterministic: the mask becomes a minimum-area rectangle; the
 dressing is sized from a real 72 by 19 mm strip, drawn, warped with a taper, and
 blended with a chroma and light match and three shadow passes.
 
-On ten openly licensed wound photographs and four healthy controls: 8 of 10 placed
+On ten openly licensed wound photographs and four healthy controls: 6 of 10 placed
 on the wound, 0 of 4 controls dressed, against 4 of 10 and 4 of 4 before. Weights
 are hash-pinned, never committed; the repository is MIT, the weights
 non-commercial, provenance recorded.

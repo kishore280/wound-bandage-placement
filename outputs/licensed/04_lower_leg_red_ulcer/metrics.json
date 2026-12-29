@@ -7,31 +7,32 @@
     331
   ],
   "wound_center": [
-    180.2,
-    180.4
+    185.5,
+    184.7
   ],
-  "wound_length_px": 158.1,
-  "wound_width_px": 92.3,
-  "wound_angle_deg": 83.2,
-  "bandage_length_px": 145.4,
-  "bandage_width_px": 78.7,
-  "bandage_angle_deg": 83.2,
+  "wound_length_px": 137.0,
+  "wound_width_px": 88.8,
+  "wound_angle_deg": 98.2,
+  "bandage_length_px": 128.0,
+  "bandage_width_px": 71.5,
+  "bandage_angle_deg": 98.2,
   "metrics": {
-    "wound_px": 11292,
-    "exposed_px": 1745,
-    "over_px": 369,
-    "covered_px": 9547,
-    "exposed_fraction": 0.15453418349273823,
-    "over_fraction": 0.032678002125398516,
-    "coverage_index": 0.4962805526036132
+    "wound_px": 9682,
+    "exposed_px": 2049,
+    "over_px": 308,
+    "covered_px": 7633,
+    "exposed_fraction": 0.2116298285478207,
+    "over_fraction": 0.03181160917165875,
+    "coverage_index": 0.6667010948151209
   },
   "realism": {
-    "seam_delta_e00": 1.4978360742379333,
-    "boundary_gradient_ratio": 2.126265048980713,
-    "noise_sigma_ratio": 1.1897916678095815
+    "seam_delta_e00": 3.0207068089640137,
+    "boundary_gradient_ratio": 2.213146686553955,
+    "noise_sigma_ratio": 1.2510512883075344
   },
   "warnings": [
+    "band-aid shrunk to stay on the arm (only 90% of it was on skin)",
     "band-aid shrunk to stay on the arm (only 93% of it was on skin)",
-    "band-aid shrunk to stay on the arm (only 97% of it was on skin)"
+    "band-aid shrunk to stay on the arm (only 96% of it was on skin)"
   ]
 }

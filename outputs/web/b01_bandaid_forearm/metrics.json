@@ -1,0 +1,49 @@
+{
+  "sample": "b01_bandaid_forearm",
+  "source": "samples/web/b01_bandaid_forearm.jpg",
+  "detector": "onnx:woundtrace",
+  "image_size": [
+    933,
+    1400
+  ],
+  "wound_center": [
+    522.6,
+    1152.8
+  ],
+  "wound_length_px": 66.2,
+  "wound_width_px": 51.9,
+  "wound_angle_deg": 26.6,
+  "bandage_length_px": 76.8,
+  "bandage_width_px": 34.2,
+  "bandage_angle_deg": 26.6,
+  "metrics": {
+    "wound_px": 2804,
+    "exposed_px": 804,
+    "over_px": 417,
+    "covered_px": 2000,
+    "exposed_fraction": 0.2867332382310984,
+    "over_fraction": 0.14871611982881597,
+    "coverage_index": 1.0089158345221112
+  },
+  "realism": {
+    "seam_delta_e00": 74.24449479120531,
+    "boundary_gradient_ratio": 2.1142120361328125,
+    "noise_sigma_ratio": 0.9628406096557826
+  },
+  "warnings": [
+    "band-aid shrunk to stay on the arm (only 1% of it was on skin)",
+    "band-aid shrunk to stay on the arm (only 0% of it was on skin)",
+    "band-aid shrunk to stay on the arm (only 0% of it was on skin)",
+    "band-aid shrunk to stay on the arm (only 0% of it was on skin)",
+    "band-aid shrunk to stay on the arm (only 0% of it was on skin)"
+  ],
+  "realism_native": {
+    "seam_delta_e00": 74.86332957080954,
+    "boundary_gradient_ratio": 2.7832233905792236,
+    "noise_sigma_ratio": 1.1297073832439766
+  },
+  "native_size": [
+    1600,
+    2400
+  ]
+}

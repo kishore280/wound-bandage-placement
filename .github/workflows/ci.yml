@@ -4,13 +4,12 @@ on:
   push:
   pull_request:
 
-# The default detector is a pretrained segmentation model whose weights are not in
-# this repository: they are downloaded once and checked against a pinned SHA-256.
-# The cache key below is that hash, so a changed model busts the cache instead of
-# serving stale weights, and a cache hit still has to pass the same hash check in
-# `ensure_weights` before anything runs.
+# The default detector's weights are not in this repository: they are downloaded
+# once and checked against a pinned SHA-256. The cache key is that hash, so a
+# changed model busts the cache instead of serving stale weights, and a cache hit
+# still passes the same hash check in `ensure_weights` before anything runs.
 env:
-  MODEL_CACHE_KEY: woundvision-v6-stage1-e4f80670907a62e6
+  MODEL_CACHE_KEY: woundtrace-wound-seg-208c9373b7962878
 
 jobs:
   test:
@@ -41,9 +40,10 @@ jobs:
         run: |
           python -c "
           from wound_bandage.config import OnnxConfig
-          from wound_bandage.detect_onnx import ensure_weights, MODEL
-          path = ensure_weights(OnnxConfig())
-          print(f'{MODEL.name}: {path} ({path.stat().st_size} bytes)')
+          from wound_bandage.detect_onnx import ensure_weights
+          from wound_bandage.detect_trace import MODEL_TRACE
+          path = ensure_weights(OnnxConfig(), MODEL_TRACE)
+          print(f'{MODEL_TRACE.name}: {path} ({path.stat().st_size} bytes)')
           "
       - name: Tests
         run: pytest
@@ -52,7 +52,7 @@ jobs:
         # the answer, not about a file existing: the mask has to land on the marked
         # wound, the dressing has to cover it, and the seam has to be a seam.
         run: |
-          bandage place --image samples/licensed/04_lower_leg_red_ulcer.jpg \
+          bandage place --image samples/licensed/03_lower_leg_sloughy_ulcer.jpg \
               --out outputs/ci --label real
           python - <<'PY'
           import json
@@ -62,7 +62,7 @@ jobs:
           metrics = json.load(open("outputs/ci/real/metrics.json"))
           assert metrics["detector"].startswith("onnx:"), metrics["detector"]
 
-          mask = cv2.imread("samples/licensed/masks/04_lower_leg_red_ulcer.jpg", 0)
+          mask = cv2.imread("samples/licensed/masks/03_lower_leg_sloughy_ulcer.jpg", 0)
           mask = mask > 127
           height, width = mask.shape
           size = metrics["image_size"]

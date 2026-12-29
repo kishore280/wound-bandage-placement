@@ -1,0 +1,137 @@
+{
+  "b01_bandaid_forearm": {
+    "group": "dressing",
+    "note": "the mask is the plaster already on the arm, and the pipeline dresses it",
+    "shows": "dressing already on the skin"
+  },
+  "b02_bandaid_arm_bw": {
+    "group": "dressing",
+    "note": "",
+    "shows": "dressing already on the skin"
+  },
+  "b03_bandaid_square_arm": {
+    "group": "dressing",
+    "note": "",
+    "shows": "dressing already on the skin"
+  },
+  "b04_bandaid_arm_dim": {
+    "group": "dressing",
+    "note": "",
+    "shows": "dressing already on the skin"
+  },
+  "b05_blue_bandage_arm": {
+    "group": "dressing",
+    "note": "",
+    "shows": "dressing already on the skin"
+  },
+  "c01_hand_dark": {
+    "group": "clean",
+    "note": "the model found a 0.13% region, under the 0.15% floor",
+    "shows": "clean arm or hand"
+  },
+  "c02_palm_clean": {
+    "group": "clean",
+    "note": "",
+    "shows": "clean arm or hand"
+  },
+  "c03_arms_clean": {
+    "group": "clean",
+    "note": "",
+    "shows": "clean arm or hand"
+  },
+  "c04_arms_extended": {
+    "group": "clean",
+    "note": "",
+    "shows": "clean arm or hand"
+  },
+  "c05_arm_skin": {
+    "group": "clean",
+    "note": "",
+    "shows": "clean arm or hand"
+  },
+  "c06_hand_pale": {
+    "group": "clean",
+    "note": "",
+    "shows": "clean arm or hand"
+  },
+  "w01_hand_blood_smear": {
+    "group": "wound",
+    "note": "the blood is spread thin on the palm and the model marks nothing",
+    "shows": "visible wound"
+  },
+  "w02_hand_blood_glass": {
+    "group": "wound",
+    "note": "a bloody hand behind glass; the model marks nothing",
+    "shows": "visible wound"
+  },
+  "w03_hand_stitches": {
+    "group": "wound",
+    "note": "a small incision half-hidden under gloved hands",
+    "shows": "visible wound"
+  },
+  "w04_palm_burn": {
+    "group": "wound",
+    "note": "the scorch mark on the palm",
+    "shows": "visible wound"
+  },
+  "w05_skin_lesion": {
+    "group": "no_wound",
+    "note": "a diffuse vascular lesion covering a quarter of the frame, refused by the 15% ceiling",
+    "shows": "no open wound"
+  },
+  "w06_finger_blood": {
+    "group": "wound",
+    "note": "a drop of blood on a fingertip, a few dozen pixels",
+    "shows": "visible wound"
+  },
+  "w07_knee_scrape": {
+    "group": "no_wound",
+    "note": "at full resolution this is a hairy knee with no wound in it; the file name is wrong, not the pipeline",
+    "shows": "no open wound"
+  },
+  "w08_skin_scratches": {
+    "group": "wound",
+    "note": "the scratches",
+    "shows": "visible wound"
+  },
+  "w09_finger_tissue": {
+    "group": "wound",
+    "note": "a blood spot under a tissue, mostly occluded",
+    "shows": "visible wound"
+  },
+  "w10_hand_being_dressed": {
+    "group": "covered",
+    "note": "gauze is being applied over the wound, nothing exposed to segment",
+    "shows": "wound covered while being dressed"
+  },
+  "w11_hand_gauze": {
+    "group": "wound",
+    "note": "the red patch is on clothing and the model marks nothing on the hand",
+    "shows": "visible wound"
+  },
+  "w12_hands_bandaged": {
+    "group": "covered",
+    "note": "the wound is under the dressing being applied",
+    "shows": "wound covered while being dressed"
+  },
+  "w13_elbow_abrasion": {
+    "group": "wound",
+    "note": "the abrasion",
+    "shows": "visible wound"
+  },
+  "w14_hand_burn": {
+    "group": "wound",
+    "note": "the burn",
+    "shows": "visible wound"
+  },
+  "w15_diabetic_foot": {
+    "group": "wound",
+    "note": "the mask covers the necrotic area correctly; refused by the 15% ceiling at 16.6%",
+    "shows": "visible wound"
+  },
+  "w16_arm_bandaged_emt": {
+    "group": "covered",
+    "note": "a bandage is being wrapped on the arm, at distance",
+    "shows": "wound covered while being dressed"
+  }
+}

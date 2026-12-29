@@ -1,0 +1,45 @@
+{
+  "sample": "c01_hand_dark",
+  "source": "samples/web/c01_hand_dark.jpg",
+  "detector": "onnx:woundtrace",
+  "image_size": [
+    933,
+    1400
+  ],
+  "wound_center": [
+    450.5,
+    840.0
+  ],
+  "wound_length_px": 130.2,
+  "wound_width_px": 89.3,
+  "wound_angle_deg": 103.3,
+  "bandage_length_px": 286.4,
+  "bandage_width_px": 111.6,
+  "bandage_angle_deg": 103.3,
+  "metrics": {
+    "wound_px": 8943,
+    "exposed_px": 0,
+    "over_px": 19497,
+    "covered_px": 8943,
+    "exposed_fraction": 0.0,
+    "over_fraction": 2.180140892318014,
+    "coverage_index": 2.180140892318014
+  },
+  "realism": {
+    "seam_delta_e00": 37.90222831055853,
+    "boundary_gradient_ratio": 2.333674430847168,
+    "noise_sigma_ratio": 1.4947711920916413
+  },
+  "warnings": [
+    "the limb fills the frame, so the 80 mm sizing assumption makes the dressing large: this photo is probably a close crop rather than a whole limb"
+  ],
+  "realism_native": {
+    "seam_delta_e00": 35.94669131534836,
+    "boundary_gradient_ratio": 2.2031335830688477,
+    "noise_sigma_ratio": 1.6801936118091625
+  },
+  "native_size": [
+    1600,
+    2400
+  ]
+}

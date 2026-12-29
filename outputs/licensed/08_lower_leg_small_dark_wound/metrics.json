@@ -8,27 +8,27 @@
   ],
   "wound_center": [
     141.0,
-    175.0
+    173.5
   ],
-  "wound_length_px": 34.0,
-  "wound_width_px": 24.0,
+  "wound_length_px": 25.0,
+  "wound_width_px": 20.0,
   "wound_angle_deg": 90.0,
-  "bandage_length_px": 74.8,
-  "bandage_width_px": 30.0,
+  "bandage_length_px": 55.0,
+  "bandage_width_px": 25.0,
   "bandage_angle_deg": 90.0,
   "metrics": {
-    "wound_px": 625,
+    "wound_px": 456,
     "exposed_px": 0,
-    "over_px": 1421,
-    "covered_px": 625,
+    "over_px": 811,
+    "covered_px": 456,
     "exposed_fraction": 0.0,
-    "over_fraction": 2.2736,
-    "coverage_index": 2.2736
+    "over_fraction": 1.7785087719298245,
+    "coverage_index": 1.7785087719298245
   },
   "realism": {
-    "seam_delta_e00": 6.0260379867491265,
-    "boundary_gradient_ratio": 1.3364002704620361,
-    "noise_sigma_ratio": 1.1119188275819656
+    "seam_delta_e00": 6.340586880367018,
+    "boundary_gradient_ratio": 1.574353814125061,
+    "noise_sigma_ratio": 1.142186951556385
   },
   "warnings": [
     "the limb fills the frame, so the 80 mm sizing assumption makes the dressing large: this photo is probably a close crop rather than a whole limb"

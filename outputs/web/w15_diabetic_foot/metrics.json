@@ -1,0 +1,43 @@
+{
+  "sample": "w15_diabetic_foot",
+  "source": "samples/web/w15_diabetic_foot.jpg",
+  "detector": "onnx:woundtrace",
+  "image_size": [
+    1400,
+    667
+  ],
+  "wound_center": [
+    712.1,
+    432.0
+  ],
+  "wound_length_px": 1136.2,
+  "wound_width_px": 384.8,
+  "wound_angle_deg": 179.9,
+  "bandage_length_px": 283.7,
+  "bandage_width_px": 89.0,
+  "bandage_angle_deg": 179.9,
+  "metrics": {
+    "wound_px": 244627,
+    "exposed_px": 221799,
+    "over_px": 0,
+    "covered_px": 22828,
+    "exposed_fraction": 0.9066824185392455,
+    "over_fraction": 0.0,
+    "coverage_index": 2.7200472556177364
+  },
+  "realism": {
+    "seam_delta_e00": 5.967702457626736,
+    "boundary_gradient_ratio": 2.030111789703369,
+    "noise_sigma_ratio": 1.2517481616401607
+  },
+  "warnings": [],
+  "realism_native": {
+    "seam_delta_e00": 4.068957374066334,
+    "boundary_gradient_ratio": 1.6915191411972046,
+    "noise_sigma_ratio": 1.1739236750164814
+  },
+  "native_size": [
+    1920,
+    915
+  ]
+}

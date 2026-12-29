@@ -28,6 +28,23 @@ One photo at a time:
 bandage place --image samples/forearm_scratch.jpg --out outputs
 ```
 
+Every table in this README comes from one of these commands, run on a clone with
+the weights cached:
+
+```bash
+bandage demo                          # the drawn arm, the variance report, outputs/report.md
+bandage web                           # the 27 casual web photos, outputs/web_report.md
+bandage licensed --compare-color      # the licensed set, outputs/licensed_report.md
+bandage place --image samples/web/w06_finger_blood.jpg --out outputs --point 1092,407
+```
+
+`bandage web` reads the hand labels in `samples/web/labels.json`, and the pixels
+are in the repo, so that table reproduces exactly. The licensed random-sample rows
+(80 of 120 fired on wound photos, 0 of 120 on healthy feet) are measured on 120
+images each drawn with seed 0 from the Mendeley deposit `hsj38fwnvr` v3, which is
+143 MB and not in the repo: those rows need the dataset downloaded, and the command
+is in `samples/licensed/LICENCES.md`.
+
 ## The detector
 
 One detector: a pretrained wound-segmentation model, run on CPU through ONNX
@@ -51,10 +68,12 @@ plus or minus 30 and passed through a sigmoid, and the probability map is resize
 back to the photo and thresholded at 0.5. A stretch to a square would change the
 wound's shape, which is the thing being segmented, so it is a letterbox.
 
-Their GrabCut contour snap is implemented too, but **off by default**
-(`--refine` turns it on): it moved no outcome on the licensed set here and flipped
-two borderline web photographs in opposite directions, so their 0.800 to 0.819 Dice
-gain did not reproduce on these images.
+Their GrabCut contour snap is implemented and **on by default** (`--no-refine`
+turns it off). It is what keeps the darkest clean hand in the web set from being
+dressed: 0.45% of the frame without the snap, 0.13% with it, under the 0.15% floor.
+It also changes two licensed photographs the other way, so the swap is a trade and
+both settings are in the tables below. Their reported gain of 0.019 Dice did not
+reproduce here.
 
 The previous model, WoundVision V6 stage 1 (U-Net, ResNet18, 320x320), stays
 reachable as `--detector onnx`, because every before-and-after number below is
@@ -91,12 +110,24 @@ edge). Either way the region has to differ from the skin around it by at least 8
 CIEDE2000 units, which is what makes a tap on clean skin refuse instead of dressing
 it. `metrics.json` and the console line say which of the three happened.
 
-Why it exists, in one sentence with the measurement behind it: the model was trained
-on ulcer-type wound beds, and on casual photographs of small wounds it returns 0.05
-to 0.20 probability even for a native-resolution crop centred on the wound
-(`outputs/web_report.md`), so no tiling or threshold change recovers them. On the
-four web photographs automatic detection misses, a tap produces a placed dressing on
-all four; three taps on clean skin all refuse.
+Why it exists: on casual photographs of small wounds the model marks nothing at
+all, and the four photographs it misses in the web set peak at 0.05 to 0.20
+probability even on a native-resolution crop centred on the wound, so no tiling or
+threshold change recovers them.
+
+Measured on the four automatic misses, tap at the default radius (3% of the short
+side), detector `trace`:
+
+| photo | automatic | with a tap | path | coverage index | wound exposed |
+|---|---|---|---|---|---|
+| `w06_finger_blood.jpg` | refused (empty mask) | placed | seeded-model | 2.32 | 0.0% |
+| `w04_palm_burn.jpg` | refused (empty mask) | placed | seeded-refinement | 2.19 | 0.0% |
+| `w03_hand_stitches.jpg` | refused (empty mask) | placed | seeded-refinement | 1.91 | 0.0% |
+| `w09_finger_tissue.jpg` | refused (empty mask) | placed | seeded-refinement | 1.54 | 0.0% |
+
+Three taps on clean skin (`c02_palm_clean`, `c01_hand_dark`, `c05_arm_skin`) all
+refuse. A coverage index above 1 means the 72 by 19 mm strip is larger than the
+lesion, which is the sizing limit described under Limits, not a mask error.
 
 ## How it works
 
@@ -239,8 +270,8 @@ plausible one without.
 | Open-vocabulary detection: GroundingDINO-tiny, OWLv2, CLIP used standalone | GroundingDINO-tiny is unusable on CPU at this scale; OWLv2 ranked a clean palm 0.43 against a bloodied hand 0.35; CLIP used standalone scored a bare knee 0.99 | cannot separate a wound from skin |
 | A CLIP linear probe as a gate on candidates | 0.928 held-out accuracy, 0.980 AUC on its own crops; on the web set it removes both wrong-region placements without losing a correct one, then on the licensed set it rejects three correct chronic ulcers, 9 of 10 down to 6 of 10 | a wash: it learned acute-wound texture, not "this is the wound" |
 | The same probe as a ranker among competing candidates | both wrong-region photographs have exactly one candidate, so there is nothing to rank; the largest candidate was also the top probe score in every one of the 27, and the score ranges overlap, correct chronic ulcers at 0.037-0.078 against wrong-region patches at 0.021-0.045 | a provable no-op, not shipped |
-| WoundTrace's GrabCut contour snap | on these photographs it changed no outcome on the licensed set, and on the web set it flipped two borderline cases in opposite directions (a dark hand from 0.45% accepted to 0.13% refused, a diabetic foot from 14.8% accepted to 16.7% refused by the ceiling); their reported gain is 0.800 to 0.819 Dice | implemented, off by default, `--refine` turns it on |
-| WoundTrace itself, a segmenter trained with 1,242 healthy-photo negatives | of 11 casual wounds: 4 placed on the wound, 0 on the wrong region, 7 refused; 6 of 6 clean arms and 0 of 120 healthy feet dressed; licensed 8 of 10 against 9 of 10; clinical Dice 0.422 against 0.520 on a 40-image subsample; 0.08-0.22 s per photo against 1.4 | adopted as the default: fewer false positives at the cost of one casual placement and some clinical accuracy, with the tap covering refusals |
+| WoundTrace's GrabCut contour snap, measured on and off | it keeps the darkest clean hand refused (0.45% to 0.13% of the frame) and drops two licensed placements from hit to wrong region, while a diabetic foot goes the other way (14.8% accepted to 16.7% refused by the ceiling); their reported gain is 0.800 to 0.819 Dice, which did not reproduce | kept on: clean arms at zero outweighs two clinical placements |
+| WoundTrace itself, a segmenter trained with 1,242 healthy-photo negatives | of 11 casual wounds: 4 placed on the wound, 0 on the wrong region, 7 refused; 6 of 6 clean arms and 0 of 120 healthy feet dressed; licensed 6 of 10 placed on the marked wound against 9 of 10; clinical Dice 0.422 against 0.520 on a 40-image subsample; 0.08-0.22 s per photo against 1.4 | adopted as the default: fewer false positives at the cost of one casual placement and some clinical accuracy, with the tap covering refusals |
 
 The probe was trained on an open wound-versus-skin crop set (462 photographs,
 1,386 crops, Apache-2.0). The 27 web photographs and the licensed photographs
@@ -310,16 +341,18 @@ in the same run (`bandage licensed --compare-color`):
 |---|---|---|---|---|
 | colour (previous default) | 4 / 10 | 4 / 4 | 93 / 120 fired (78%) | 101 / 120 fired (84%) |
 | WoundVision V6 (previous default) | 9 / 10 | 0 / 4 | 105 / 120 fired (88%) | 1 / 120 fired (1%) |
-| WoundTrace (shipped default) | 8 / 10 | 0 / 4 | 80 / 120 fired (67%) | 0 / 120 fired (0%) |
+| WoundTrace (shipped default) | 6 / 10 | 0 / 4 | 80 / 120 fired (67%) | 0 / 120 fired (0%) |
 
 The random samples are 120 photographs each from the same deposit, seed 0, the
 same images for all three detectors. On the 40-image subsample where ground-truth
 masks were scored, Dice is 0.520 for V6 and 0.422 for WoundTrace: the swap costs
 clinical accuracy on the set V6 was trained for, and buys specificity everywhere
-else. The one licensed wound WoundTrace loses, `09_toe_yellow_slough`, is refused
-by the 15% area ceiling at 18.3% while its mask is correct; the ceiling is not
-raised, because choosing a new value after seeing that photograph would be tuning
-on the test set. A detection there means a mask that passed the
+else. On the licensed set it loses four placements against V6: `05_lower_leg_linear_erythema`
+is refused with an empty mask, `09_toe_yellow_slough` is refused by the 15% area
+ceiling at 18.3% while its mask is correct, and `06_lower_leg_narrow_wound` and
+`08_lower_leg_small_dark_wound` are placed on the wrong region (Dice 0.15 and 0.21
+with the marked wound). The ceiling is not raised, because choosing a new value
+after seeing those photographs would be tuning on the test set. A detection there means a mask that passed the
 assertions; on the ten scored photographs it means a Dice of 0.25 or better with
 the marked wound, so a detection on the wrong region counts as a miss.
 

@@ -1,0 +1,36 @@
+{
+  "sample": "w08_skin_scratches",
+  "source": "samples/web/w08_skin_scratches.jpg",
+  "detector": "onnx:woundtrace",
+  "image_size": [
+    1400,
+    934
+  ],
+  "wound_center": [
+    485.7,
+    475.9
+  ],
+  "wound_length_px": 537.5,
+  "wound_width_px": 197.7,
+  "wound_angle_deg": 14.9,
+  "bandage_length_px": 980.0,
+  "bandage_width_px": 258.6,
+  "bandage_angle_deg": 14.9,
+  "metrics": {
+    "wound_px": 65676,
+    "exposed_px": 0,
+    "over_px": 163769,
+    "covered_px": 65676,
+    "exposed_fraction": 0.0,
+    "over_fraction": 2.4935897435897436,
+    "coverage_index": 2.4935897435897436
+  },
+  "realism": {
+    "seam_delta_e00": 4.895961054952333,
+    "boundary_gradient_ratio": 1.493261456489563,
+    "noise_sigma_ratio": 1.6936094797928902
+  },
+  "warnings": [
+    "the limb fills the frame, so the 80 mm sizing assumption makes the dressing large: this photo is probably a close crop rather than a whole limb"
+  ]
+}

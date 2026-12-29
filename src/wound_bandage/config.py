@@ -35,11 +35,11 @@ class OnnxConfig:
     # brings it back to the scale the model was trained at.
     coarse_to_fine: bool = True
     # WoundTrace only: snap the model's outline to the colour edge with GrabCut,
-    # seeded by the probability map. Off by default because it did not reproduce
-    # their 0.800 to 0.819 Dice here: on this project's photographs it changed no
-    # outcome on the licensed set and flipped two borderline web photos in opposite
-    # directions. --refine turns it on; the numbers are in the README.
-    refine: bool = False
+    # seeded by the probability map. On by default because it is what keeps the
+    # darkest clean hand in the web set from being dressed: 0.45% of the frame
+    # without the snap, 0.13% with it, under the 0.15% floor. --no-refine turns it
+    # off so the difference can be measured.
+    refine: bool = True
     download_timeout: float = 120.0
     # ONNX Runtime CPU threads. 0 lets the runtime decide.
     threads: int = 0

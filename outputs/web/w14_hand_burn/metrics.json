@@ -1,0 +1,43 @@
+{
+  "sample": "w14_hand_burn",
+  "source": "samples/web/w14_hand_burn.jpg",
+  "detector": "onnx:woundtrace",
+  "image_size": [
+    1400,
+    1050
+  ],
+  "wound_center": [
+    729.5,
+    538.5
+  ],
+  "wound_length_px": 483.0,
+  "wound_width_px": 271.0,
+  "wound_angle_deg": 0.0,
+  "bandage_length_px": 478.7,
+  "bandage_width_px": 248.7,
+  "bandage_angle_deg": 0.0,
+  "metrics": {
+    "wound_px": 104664,
+    "exposed_px": 7172,
+    "over_px": 4177,
+    "covered_px": 97492,
+    "exposed_fraction": 0.06852403882901476,
+    "over_fraction": 0.03990866009325078,
+    "coverage_index": 0.24548077658029505
+  },
+  "realism": {
+    "seam_delta_e00": 5.338130423078099,
+    "boundary_gradient_ratio": 1.4061309099197388,
+    "noise_sigma_ratio": 1.2168665922289352
+  },
+  "warnings": [],
+  "realism_native": {
+    "seam_delta_e00": 3.6402617163406017,
+    "boundary_gradient_ratio": 1.5565693378448486,
+    "noise_sigma_ratio": 0.8767361198571306
+  },
+  "native_size": [
+    1920,
+    1440
+  ]
+}

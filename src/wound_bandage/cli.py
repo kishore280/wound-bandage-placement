@@ -92,6 +92,15 @@ def build_parser() -> argparse.ArgumentParser:
     licensed.add_argument("--sweep-seed", type=int, default=0)
     _add_shared_flags(licensed)
 
+    web = subparsers.add_parser(
+        "web",
+        help="run the casual web photo set and tabulate every refusal",
+    )
+    web.add_argument("--samples", default="samples/web", help="folder of photographs")
+    web.add_argument("--out", default="outputs/web", help="output directory")
+    web.add_argument("--report", default="outputs/web_report.md")
+    _add_shared_flags(web)
+
     synthetic = subparsers.add_parser(
         "synthetic", help="write a drawn arm photo with a known wound mask"
     )
@@ -112,10 +121,11 @@ def _add_shared_flags(parser: argparse.ArgumentParser) -> None:
         "detector, which is a demonstration and not fit for use",
     )
     parser.add_argument(
-        "--refine",
-        action="store_true",
-        help="WoundTrace only: snap the model's outline to the colour edge with "
-        "GrabCut. Off by default; it moved no outcome on this project's photographs",
+        "--no-refine",
+        dest="refine",
+        action="store_false",
+        help="WoundTrace only: skip the GrabCut snap of the model's outline. On by "
+        "default; it is what keeps the darkest clean hand from being dressed",
     )
     parser.add_argument("--output-long-side", type=int, default=1400)
     parser.add_argument("--min-score", type=float, default=4.0)
@@ -487,6 +497,25 @@ def command_demo(args: argparse.Namespace) -> int:
     return 0
 
 
+def command_web(args: argparse.Namespace) -> int:
+    from .web import load_labels, render_report, run_web_set
+
+    settings = settings_from_args(args)
+    folder = Path(args.samples)
+    if not folder.is_dir():
+        raise BandageError(f"no such folder: {folder}")
+    results = run_web_set(folder, settings, Path(args.out))
+    labels = load_labels(folder)
+    report_path = Path(args.report)
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    report_path.write_text(render_report(results, labels, settings))
+    for result in results:
+        mark = "placed" if result.placed else ("detected" if result.detected else "refused")
+        print(f"{result.name}: {mark} {result.message}".rstrip())
+    print(f"report: {report_path}")
+    return 0
+
+
 def command_licensed(args: argparse.Namespace) -> int:
     from .licensed import (
         comparison_section,
@@ -576,6 +605,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "place": command_place,
         "demo": command_demo,
         "licensed": command_licensed,
+        "web": command_web,
         "synthetic": command_synthetic,
     }
     try:

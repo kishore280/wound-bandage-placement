@@ -1,0 +1,36 @@
+{
+  "sample": "w04_palm_burn",
+  "source": "samples/web/w04_palm_burn.jpg",
+  "detector": "onnx:woundtrace",
+  "image_size": [
+    1400,
+    934
+  ],
+  "wound_center": [
+    699.6,
+    507.4
+  ],
+  "wound_length_px": 291.9,
+  "wound_width_px": 260.4,
+  "wound_angle_deg": 83.9,
+  "bandage_length_px": 642.2,
+  "bandage_width_px": 325.5,
+  "bandage_angle_deg": 83.9,
+  "metrics": {
+    "wound_px": 47407,
+    "exposed_px": 0,
+    "over_px": 131721,
+    "covered_px": 47407,
+    "exposed_fraction": 0.0,
+    "over_fraction": 2.778513721602295,
+    "coverage_index": 2.778513721602295
+  },
+  "realism": {
+    "seam_delta_e00": 2.1088961112707927,
+    "boundary_gradient_ratio": 1.3482582569122314,
+    "noise_sigma_ratio": 2.2216686005169106
+  },
+  "warnings": [
+    "the limb fills the frame, so the 80 mm sizing assumption makes the dressing large: this photo is probably a close crop rather than a whole limb"
+  ]
+}

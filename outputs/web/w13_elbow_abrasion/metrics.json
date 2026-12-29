@@ -1,0 +1,46 @@
+{
+  "sample": "w13_elbow_abrasion",
+  "source": "samples/web/w13_elbow_abrasion.jpg",
+  "detector": "onnx:woundtrace",
+  "image_size": [
+    899,
+    1400
+  ],
+  "wound_center": [
+    393.0,
+    594.5
+  ],
+  "wound_length_px": 593.5,
+  "wound_width_px": 135.3,
+  "wound_angle_deg": 4.7,
+  "bandage_length_px": 645.1,
+  "bandage_width_px": 170.2,
+  "bandage_angle_deg": 4.7,
+  "metrics": {
+    "wound_px": 36779,
+    "exposed_px": 798,
+    "over_px": 63847,
+    "covered_px": 35981,
+    "exposed_fraction": 0.021697164142581365,
+    "over_fraction": 1.7359634574077598,
+    "coverage_index": 1.801054949835504
+  },
+  "realism": {
+    "seam_delta_e00": 3.52877455233905,
+    "boundary_gradient_ratio": 1.679425597190857,
+    "noise_sigma_ratio": 1.936338775744678
+  },
+  "warnings": [
+    "band-aid shrunk to stay on the arm (only 95% of it was on skin)",
+    "band-aid shrunk to stay on the arm (only 97% of it was on skin)"
+  ],
+  "realism_native": {
+    "seam_delta_e00": 2.1236514696006115,
+    "boundary_gradient_ratio": 1.6884618997573853,
+    "noise_sigma_ratio": 2.0498140908590194
+  },
+  "native_size": [
+    1180,
+    1838
+  ]
+}
