@@ -1,40 +1,40 @@
 {
   "sample": "forearm_abrasion",
   "source": "samples/forearm_abrasion.jpg",
-  "detector": "color",
+  "detector": "onnx:woundvision-v6-stage1",
   "image_size": [
     787,
     1400
   ],
   "wound_center": [
-    365.5,
-    720.5
+    392.0,
+    718.5
   ],
-  "wound_length_px": 221.6,
-  "wound_width_px": 208.7,
-  "wound_angle_deg": 101.0,
-  "bandage_length_px": 487.6,
-  "bandage_width_px": 260.9,
-  "bandage_angle_deg": 101.0,
+  "wound_length_px": 201.0,
+  "wound_width_px": 156.0,
+  "wound_angle_deg": 90.0,
+  "bandage_length_px": 442.2,
+  "bandage_width_px": 195.0,
+  "bandage_angle_deg": 90.0,
   "metrics": {
-    "wound_px": 35271,
+    "wound_px": 22312,
     "exposed_px": 0,
-    "over_px": 73211,
-    "covered_px": 35271,
+    "over_px": 52980,
+    "covered_px": 22312,
     "exposed_fraction": 0.0,
-    "over_fraction": 2.0756712313231835,
-    "coverage_index": 2.0756712313231835
+    "over_fraction": 2.3745069917533166,
+    "coverage_index": 2.3745069917533166
   },
   "realism": {
-    "seam_delta_e00": 6.733272014096547,
-    "boundary_gradient_ratio": 2.06575083732605,
-    "noise_sigma_ratio": 1.337309802250254
+    "seam_delta_e00": 5.294432769311257,
+    "boundary_gradient_ratio": 2.000650405883789,
+    "noise_sigma_ratio": 1.3278753129911136
   },
   "warnings": [],
   "realism_native": {
-    "seam_delta_e00": 7.699410060273041,
-    "boundary_gradient_ratio": 2.1739869117736816,
-    "noise_sigma_ratio": 1.1631000029322358
+    "seam_delta_e00": 6.831155502487917,
+    "boundary_gradient_ratio": 2.083016872406006,
+    "noise_sigma_ratio": 1.162730684445332
   },
   "native_size": [
     1920,

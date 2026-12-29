@@ -48,9 +48,17 @@ class PlacementResult:
     warnings: tuple[str, ...]
 
 
-def run_placement(image: np.ndarray, settings: Settings) -> PlacementResult:
-    """Detect the wound, plan the dressing, blend it in, and measure the result."""
-    detection = detect(image, settings)
+def run_placement(
+    image: np.ndarray, settings: Settings, detection: object | None = None
+) -> PlacementResult:
+    """Detect the wound, plan the dressing, blend it in, and measure the result.
+
+    ``detection`` lets a caller reuse one detection across several settings
+    variants. Segmentation is the expensive part of a placement, and the variance
+    grid changes placement and blending, not what the detector saw.
+    """
+    if detection is None:
+        detection = detect(image, settings)
     warnings: list[str] = []
 
     wound_mask, _ = refine_mask(image, detection.box, settings.mask, detection.coarse_mask)

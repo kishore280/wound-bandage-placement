@@ -1,40 +1,40 @@
 {
   "sample": "forearm_laceration",
   "source": "samples/forearm_laceration.jpg",
-  "detector": "color",
+  "detector": "onnx:woundvision-v6-stage1",
   "image_size": [
     1400,
     1400
   ],
   "wound_center": [
-    562.1,
-    408.3
+    1046.4,
+    790.1
   ],
-  "wound_length_px": 442.1,
-  "wound_width_px": 219.5,
-  "wound_angle_deg": 121.6,
-  "bandage_length_px": 972.6,
-  "bandage_width_px": 274.4,
-  "bandage_angle_deg": 121.6,
+  "wound_length_px": 201.8,
+  "wound_width_px": 99.4,
+  "wound_angle_deg": 91.4,
+  "bandage_length_px": 444.0,
+  "bandage_width_px": 124.3,
+  "bandage_angle_deg": 91.4,
   "metrics": {
-    "wound_px": 66991,
-    "exposed_px": 2001,
-    "over_px": 175705,
-    "covered_px": 64990,
-    "exposed_fraction": 0.029869683987401294,
-    "over_fraction": 2.6228150050006716,
-    "coverage_index": 2.7124240569628757
+    "wound_px": 15803,
+    "exposed_px": 0,
+    "over_px": 34374,
+    "covered_px": 15803,
+    "exposed_fraction": 0.0,
+    "over_fraction": 2.175156615832437,
+    "coverage_index": 2.175156615832437
   },
   "realism": {
-    "seam_delta_e00": 8.38990196700612,
-    "boundary_gradient_ratio": 1.5941494703292847,
-    "noise_sigma_ratio": 1.6856783816437315
+    "seam_delta_e00": 6.394128022979196,
+    "boundary_gradient_ratio": 1.722718596458435,
+    "noise_sigma_ratio": 1.4222430184686705
   },
   "warnings": [],
   "realism_native": {
-    "seam_delta_e00": 7.282687715570761,
-    "boundary_gradient_ratio": 1.7495803833007812,
-    "noise_sigma_ratio": 1.5981103613885315
+    "seam_delta_e00": 4.973002257237285,
+    "boundary_gradient_ratio": 1.5014784336090088,
+    "noise_sigma_ratio": 1.5933911149790878
   },
   "native_size": [
     1920,

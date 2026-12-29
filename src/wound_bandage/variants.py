@@ -34,10 +34,18 @@ def build_variants(base: Settings) -> dict[str, Settings]:
             blend=replace(base.blend, feather_erode_px=1, feather_blur_sigma=0.5)
         ),
         "poisson": base.with_overrides(blend=replace(base.blend, seamless_clone=True)),
+        # The mask variants vary the detector that is actually in use: the
+        # segmentation model's own threshold. The colour detector's score
+        # parameters no longer reach a decision, so varying them would print two
+        # rows identical to the baseline.
         "loose-mask": base.with_overrides(
-            detection=replace(base.detection, threshold_sigma=1.8, min_score=3.0)
+            detection=replace(
+                base.detection, onnx=replace(base.detection.onnx, threshold=0.35)
+            )
         ),
         "tight-mask": base.with_overrides(
-            detection=replace(base.detection, threshold_sigma=3.4, min_score=6.5)
+            detection=replace(
+                base.detection, onnx=replace(base.detection.onnx, threshold=0.65)
+            )
         ),
     }

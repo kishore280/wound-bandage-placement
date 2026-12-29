@@ -1,0 +1,36 @@
+{
+  "sample": "03_lower_leg_sloughy_ulcer",
+  "source": "samples/licensed/03_lower_leg_sloughy_ulcer.jpg",
+  "detector": "onnx:woundvision-v6-stage1",
+  "image_size": [
+    331,
+    331
+  ],
+  "wound_center": [
+    161.5,
+    183.0
+  ],
+  "wound_length_px": 148.2,
+  "wound_width_px": 107.7,
+  "wound_angle_deg": 25.6,
+  "bandage_length_px": 149.6,
+  "bandage_width_px": 100.7,
+  "bandage_angle_deg": 25.6,
+  "metrics": {
+    "wound_px": 12125,
+    "exposed_px": 656,
+    "over_px": 1160,
+    "covered_px": 11469,
+    "exposed_fraction": 0.054103092783505155,
+    "over_fraction": 0.09567010309278351,
+    "coverage_index": 0.25797938144329896
+  },
+  "realism": {
+    "seam_delta_e00": 12.483641429238652,
+    "boundary_gradient_ratio": 0.9330350160598755,
+    "noise_sigma_ratio": 1.2071821438136796
+  },
+  "warnings": [
+    "band-aid shrunk to stay on the arm (only 95% of it was on skin)"
+  ]
+}

@@ -237,13 +237,18 @@ def _variance_tables(
     placement_rows: list[tuple[str, ...]] = []
     accuracy_rows: list[tuple[str, ...]] = []
 
+    from .detect import detect as detect_wound_for
+
     for sample in samples:
         base_mask: np.ndarray | None = None
         tiles: list[tuple[str, np.ndarray]] = []
         image = downscale(load_image(sample), settings.output_long_side)
+        shared = detect_wound_for(image, settings)
         for name, variant in variants.items():
+            # Only the variants that change the detector need their own pass.
+            reuse = shared if variant.detection == settings.detection else None
             try:
-                result = run_placement(image, variant)
+                result = run_placement(image, variant, reuse)
             except BandageError as error:
                 placement_rows.append((sample.stem, name, "-", "-", "-", f"failed: {error}"))
                 continue
