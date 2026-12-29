@@ -6,7 +6,19 @@ from wound_bandage.cli import main
 
 
 def test_place_writes_a_comparison(synthetic_path, tmp_path):
-    code = main(["place", "--image", str(synthetic_path), "--out", str(tmp_path), "--label", "arm"])
+    code = main(
+        [
+            "place",
+            "--image",
+            str(synthetic_path),
+            "--out",
+            str(tmp_path),
+            "--label",
+            "arm",
+            "--detector",
+            "color",
+        ]
+    )
     assert code == 0
     assert (tmp_path / "arm" / "compare.png").exists()
     assert (tmp_path / "arm" / "metrics.json").exists()

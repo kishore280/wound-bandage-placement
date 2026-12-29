@@ -22,6 +22,7 @@ Three things it records that the normal report does not:
 from __future__ import annotations
 
 import json
+import shutil
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Sequence
@@ -30,7 +31,7 @@ import cv2
 import numpy as np
 
 from .config import GateConfig, Settings
-from .detect_color import diagnose_wound
+from .detect import diagnose
 from .errors import BandageError
 from .imageio import downscale, load_image
 from .metrics import dice
@@ -45,6 +46,7 @@ class CaseResult:
 
     name: str
     group: str  # "limb", "foot", "healthy" or "fuseg"
+    detector: str
     detected: bool
     placed: bool
     gate: str
@@ -89,6 +91,22 @@ def _gate_name(diagnosis: object, gates: GateConfig) -> str:
     verdict = getattr(diagnosis, "best", None)
     if verdict is None:
         return "score threshold"
+    if verdict.area_fraction == 0.0:
+        return "empty mask"
+    reason = getattr(verdict, "reason", "") or ""
+    if reason:
+        # The segmentation-model path reports its assertion text rather than a
+        # colour measurement, so the name comes from that text.
+        if "frame edge" in reason:
+            return "frame contact"
+        if "separate regions" in reason:
+            return "multiple regions"
+        if "px minimum" in reason:
+            return "too small"
+        if "ceiling" in reason:
+            return "area fraction (above ceiling)"
+        if "floor" in reason:
+            return "area fraction (below floor)"
     if verdict.touches_frame:
         return "frame contact"
     if verdict.area_fraction < gates.min_area_fraction:
@@ -107,6 +125,8 @@ def _gate_name(diagnosis: object, gates: GateConfig) -> str:
 def _gate_numbers(verdict: object) -> str:
     if verdict is None:
         return ""
+    if verdict.red_excess != verdict.red_excess:  # nan: the segmentation-model path
+        return f"area {verdict.area_fraction:.2%}"
     return (
         f"area {verdict.area_fraction:.2%}, "
         f"a*+{verdict.red_excess:.1f}, "
@@ -125,7 +145,7 @@ def evaluate_image(
     full = load_image(path)
     image = downscale(full, settings.output_long_side)
     reference = _load_mask(mask_path, image.shape[:2])
-    diagnosis = diagnose_wound(image, settings.detection, settings.gates)
+    diagnosis = diagnose(image, settings)
     detected = bool(diagnosis.accepted)
 
     placed = False
@@ -186,6 +206,7 @@ def evaluate_image(
     return CaseResult(
         name=path.name,
         group=resolved_group,
+        detector=settings.detection.mode,
         detected=detected,
         placed=placed,
         gate="" if detected else _gate_name(diagnosis, settings.gates),
@@ -220,9 +241,15 @@ def evaluate_folder(
                 if candidate.exists():
                     mask = candidate
                     break
-        results.append(evaluate_image(path, settings, mask))
+        result = evaluate_image(path, settings, mask)
+        results.append(result)
         if out_dir is not None:
-            _write_case_image(path, settings, out_dir)
+            if result.placed:
+                _write_case_image(path, settings, out_dir)
+            else:
+                # A refused photograph leaves no directory: a stale placement from
+                # an earlier run is worse evidence than none.
+                shutil.rmtree(Path(out_dir) / path.stem, ignore_errors=True)
     return results
 
 
@@ -262,7 +289,7 @@ def sweep(
     gates: dict[str, int] = {}
     for path in chosen:
         image = downscale(load_image(path), settings.output_long_side)
-        diagnosis = diagnose_wound(image, settings.detection, settings.gates)
+        diagnosis = diagnose(image, settings)
         if diagnosis.accepted:
             fired += 1
         else:
@@ -274,6 +301,7 @@ def sweep(
             gates[key] = gates.get(key, 0) + 1
     return {
         "folder": folder.name,
+        "detector": settings.detection.mode,
         "sampled": take,
         "fired": fired,
         "rate": fired / take,
@@ -282,10 +310,118 @@ def sweep(
     }
 
 
+def _is_hit(result: CaseResult) -> bool:
+    """Placed on the marked wound: a hit, or a FUSeg row with no mask to score."""
+    return result.verdict.startswith("hit")
+
+
+def detector_summary(results: Sequence[CaseResult]) -> dict[str, object]:
+    """Counts that make two detectors comparable on the same photographs."""
+    wounds = [r for r in results if r.group in {"limb", "foot"}]
+    healthy = [r for r in results if r.group == "healthy"]
+    hits = sum(1 for r in wounds if _is_hit(r))
+    fired_healthy = sum(1 for r in healthy if r.detected)
+    dices = [r.gt_dice for r in wounds if r.gt_dice is not None]
+    return {
+        "wounds": len(wounds),
+        "hits": hits,
+        "tpr": hits / len(wounds) if wounds else 0.0,
+        "healthy": len(healthy),
+        "fired_healthy": fired_healthy,
+        "fpr": fired_healthy / len(healthy) if healthy else 0.0,
+        "mean_dice": float(np.mean(dices)) if dices else None,
+    }
+
+
+def comparison_section(
+    results: Sequence[CaseResult],
+    baseline: Sequence[CaseResult],
+    sweeps: Sequence[dict[str, object]] = (),
+    baseline_sweeps: Sequence[dict[str, object]] = (),
+) -> list[str]:
+    """The before/after section: rates first, then every photograph that changed."""
+    now = detector_summary(results)
+    before = detector_summary(baseline)
+    lines = ["## Detector comparison", ""]
+    lines.append(
+        "Both rows are the same photographs, the same downstream pipeline and the "
+        "same settings; only the source of the wound mask differs. *Placed on the "
+        "marked wound* means a ground-truth Dice of 0.25 or better, so it counts a "
+        "detection that landed on the wrong region as a miss."
+    )
+    lines.append("")
+    lines.append(
+        "| detector | placed on the marked wound | true positive rate | healthy controls dressed | false positive rate | mean GT Dice |"
+    )
+    lines.append("|---|---|---|---|---|---|")
+    for label, summary in (
+        ("colour (previous default)", before),
+        ("pretrained segmentation (new default)", now),
+    ):
+        lines.append(
+            "| {label} | {hits} / {wounds} | {tpr:.0%} | {fired} / {healthy} | "
+            "{fpr:.0%} | {dice} |".format(
+                label=label,
+                hits=summary["hits"],
+                wounds=summary["wounds"],
+                tpr=summary["tpr"],
+                fired=summary["fired_healthy"],
+                healthy=summary["healthy"],
+                fpr=summary["fpr"],
+                dice="-" if summary["mean_dice"] is None else f"{summary['mean_dice']:.2f}",
+            )
+        )
+    lines.append("")
+    if sweeps or baseline_sweeps:
+        lines.append("Detection rate on the same random samples (detection only):")
+        lines.append("")
+        lines.append("| folder | colour fired | segmentation fired |")
+        lines.append("|---|---|---|")
+        by_folder_before = {s["folder"]: s for s in baseline_sweeps if s.get("sampled")}
+        for sweep_now in sweeps:
+            folder = sweep_now["folder"]
+            old = by_folder_before.get(folder)
+            lines.append(
+                "| {folder} | {old} | {new} |".format(
+                    folder=folder,
+                    old="-"
+                    if not old
+                    else f"{old['fired']} / {old['sampled']} ({old['rate']:.0%})",
+                    new=f"{sweep_now['fired']} / {sweep_now['sampled']} "
+                    f"({sweep_now['rate']:.0%})",
+                )
+            )
+        lines.append("")
+    by_name = {r.name: r for r in baseline}
+    changed = [
+        (r, by_name[r.name])
+        for r in results
+        if r.name in by_name
+        and (
+            r.detected != by_name[r.name].detected
+            or (r.gt_dice or 0.0) - (by_name[r.name].gt_dice or 0.0) > 0.10
+            or (by_name[r.name].gt_dice or 0.0) - (r.gt_dice or 0.0) > 0.10
+        )
+    ]
+    if changed:
+        lines.append("Photographs whose outcome changed:")
+        lines.append("")
+        lines.append("| photo | colour | segmentation | GT Dice colour -> segmentation |")
+        lines.append("|---|---|---|---|")
+        for new, old in changed:
+            dice_old = "-" if old.gt_dice is None else f"{old.gt_dice:.2f}"
+            dice_new = "-" if new.gt_dice is None else f"{new.gt_dice:.2f}"
+            lines.append(
+                f"| {new.name} | {old.verdict} | {new.verdict} | {dice_old} -> {dice_new} |"
+            )
+        lines.append("")
+    return lines
+
 def write_licensed_report(
     results: Sequence[CaseResult],
     path: Path,
     sweeps: Sequence[dict[str, object]] = (),
+    comparison: Sequence[str] = (),
 ) -> Path:
     """A markdown table per group plus the JSON behind it."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -294,12 +430,15 @@ def write_licensed_report(
     lines.append("")
     lines.append(
         "Every row is the shipped pipeline, default settings, run on a photograph "
-        "nobody chose for this program. Seam and gradient numbers are computed on "
-        "the photograph's own pixels; these photographs are 331 px square, so the "
-        "dressing is only about 40 px wide and the 1:1 judgement here is limited by "
-        "the source resolution, not by the renderer."
+        "nobody chose for this program. The default detector is the pretrained "
+        "segmentation model; the comparison section below runs the same photographs "
+        "through the classical colour detector that preceded it. Seam and gradient "
+        "numbers are computed on the photograph's own pixels; these photographs are "
+        "331 px square, so the dressing is only about 40 px wide and the 1:1 "
+        "judgement here is limited by the source resolution, not by the renderer."
     )
     lines.append("")
+    lines.extend(comparison)
     groups = (
         ("limb", "Lower limbs and arms"),
         ("foot", "Feet (a foot is not the target: the limb-width ruler assumes an arm)"),
@@ -335,7 +474,7 @@ def write_licensed_report(
                 )
             )
         lines.append("")
-        notes = [r for r in rows if r.gate_numbers]
+        notes = [r for r in rows if r.gate_numbers and r.gate != "empty mask"]
         if notes:
             lines.append("Gate numbers behind the misses:")
             lines.append("")
@@ -344,6 +483,11 @@ def write_licensed_report(
             lines.append("")
     if sweeps:
         lines.append("## Detection rate on random samples")
+        lines.append("")
+        lines.append(
+            "Detection only, no placement: `fired` counts photographs where the "
+            "detector produced a mask that passed its assertions."
+        )
         lines.append("")
         lines.append("| folder | sampled | detector fired | rate | rejections |")
         lines.append("|---|---|---|---|---|")

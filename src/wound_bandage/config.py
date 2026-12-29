@@ -13,6 +13,33 @@ MIN_IMAGE_SIDE = 64
 
 
 @dataclass(frozen=True)
+class OnnxConfig:
+    """The pretrained segmentation model that is now the default detector.
+
+    The weights are not part of this repository: they are downloaded on first use
+    and checked against a pinned SHA-256 and byte size (see
+    :mod:`wound_bandage.detect_onnx`). Nothing here is tuned to the test set: the
+    threshold is 0.5 on the model's own sigmoid output and the input is the
+    model's native square size.
+    """
+
+    # Where the weights live. Empty means BANDAGE_MODEL_DIR, else the user's cache
+    # directory (~/.cache/wound_bandage/models).
+    model_dir: str = ""
+    # Override the download URL only to point at a mirror or a local file:// copy.
+    model_url: str = ""
+    threshold: float = 0.5
+    # Coarse-to-fine: after the whole frame, run four overlapping half-frame crops
+    # and combine by maximum. The model works at 320px, so on a phone photo the
+    # whole-frame pass puts a small wound at two or three pixels; a half-frame crop
+    # brings it back to the scale the model was trained at.
+    coarse_to_fine: bool = True
+    download_timeout: float = 120.0
+    # ONNX Runtime CPU threads. 0 lets the runtime decide.
+    threads: int = 0
+
+
+@dataclass(frozen=True)
 class DetectionConfig:
     """How the wound is found.
 
@@ -21,7 +48,7 @@ class DetectionConfig:
     SAM and needs the optional dependencies listed in the README.
     """
 
-    mode: str = "color"
+    mode: str = "onnx"
     # A pixel counts as skin when its YCrCb chroma sits in this band. The band is
     # deliberately wide: it has to hold light and dark skin under mixed light.
     # Wide on purpose: a warm indoor light pushes skin to Cr 180+ and Cb below
@@ -44,13 +71,8 @@ class DetectionConfig:
     # is surrounded by skin, so a ring of it plus hole filling recovers the inside
     # of a very red wound without letting red background objects through.
     skin_dilate_px: int = 9
-    # Model path only.
-    model_id: str = "IDEA-Research/grounding-dino-tiny"
-    sam_model_id: str = "facebook/sam-vit-base"
-    model_text: str = "wound"
-    box_threshold: float = 0.30
-    sam_pred_iou_threshold: float = 0.88
-    sam_stability_threshold: float = 0.95
+    # The pretrained segmentation model (default path).
+    onnx: OnnxConfig = field(default_factory=OnnxConfig)
 
 
 @dataclass(frozen=True)

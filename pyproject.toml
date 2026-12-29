@@ -13,12 +13,10 @@ authors = [{ name = "Kishore M" }]
 dependencies = [
     "numpy==2.2.6",
     "opencv-python-headless==5.1.0.95",
+    "onnxruntime==1.23.2",
 ]
 
 [project.optional-dependencies]
-# The optional detector path. Not installed by default: it pulls in torch and a
-# few hundred megabytes of weights, and the default path needs none of it.
-model = ["torch>=2.4", "transformers>=4.44"]
 dev = ["pytest==8.3.4"]
 
 [project.scripts]

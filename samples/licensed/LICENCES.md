@@ -69,3 +69,37 @@ grant.
   locally and their numbers are in `outputs/licensed_report.md` with file names,
   but **no FUSeg pixels are committed here**.
 - **Medetec** images are CC BY-NC 4.0 and are not used at all.
+
+## The segmentation model
+
+The default detector is a pretrained ONNX model. Its weights are **not** in this
+repository: they are downloaded on first use and checked against a pinned hash.
+
+| what | value |
+|---|---|
+| artifact | `woundvision_v6_stage1_wound.onnx` |
+| size | 57,317,798 bytes |
+| SHA-256 | `e4f80670907a62e6fec67802483090e4c9b9a9e6f5996c993239d0fe6de9af09` |
+| source | https://huggingface.co/salmanid/woundvision-ai |
+| licence | **MIT**, declared in the model card (`license: mit`) |
+| model | U-Net, ResNet18 encoder, 320x320 input, binary wound segmentation |
+
+**Provenance of the training data, which the weight licence does not cover.** The
+model card lists the V6 stage-1 training set as LUTSeg (CC BY 4.0), the FUSeg 2021
+and DFUC 2022 cohorts, and a healthy-skin negative set (`rupeshsah/wound`,
+Apache 2.0). The model card itself describes the FUSeg/DFUC cohorts as intended
+for research and non-commercial demo use. The weights are MIT; the pixels they
+were fitted to are not all permissively licensed. Nothing here redistributes those
+pixels, and this is a personal take-home submission rather than a commercial use,
+but anyone shipping this model commercially should treat that provenance as an
+open question.
+
+The same repository publishes `woundvision_v5_augmented.onnx`, described on the
+card as trained on CC BY 4.0 data only. It is the clean-provenance alternative and
+it was measured on this project's test set; it scored worse than V6 (see
+`outputs/licensed_report.md`). V6 is the default for that reason, not because its
+provenance is cleaner, because it is not.
+
+The earlier classical detector and the numbers it produced are still in the tree
+behind `--detector color`, and its failures are recorded in
+`outputs/licensed_report.md` as the "before" row of the comparison.

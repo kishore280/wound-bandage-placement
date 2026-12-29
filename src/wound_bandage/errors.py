@@ -22,6 +22,14 @@ class NoSkinFoundError(BandageError):
     """No skin-coloured region large enough to look like an arm was found."""
 
 
+class ModelUnavailableError(BandageError):
+    """The pretrained weights or the ONNX runtime could not be used."""
+
+
+class ImplausibleMaskError(BandageError):
+    """The detector's mask is not a plausible single wound inside the frame."""
+
+
 class NoWoundFoundError(BandageError):
     """Detection ran but found no wound-like region above the thresholds."""
 

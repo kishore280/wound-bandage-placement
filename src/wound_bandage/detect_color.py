@@ -163,7 +163,8 @@ def wound_score(image: np.ndarray, skin: np.ndarray, config: DetectionConfig) ->
     if inside.sum() == 0:
         raise NoSkinFoundError(
             "no skin-coloured region found; the detector expects the arm to fill "
-            "much of the frame, so try --detector model or a tighter crop"
+            "much of the frame, so try a tighter crop or a photo where the limb "
+            "fills less of it"
         )
     element = structure_element(image, config)
     red_background = cv2.morphologyEx(red_green, cv2.MORPH_OPEN, element)
@@ -294,7 +295,7 @@ def detect_wound(
     if scan.best_label is None:
         raise NoWoundFoundError(
             f"no wound found: the best candidate was rejected because {scan.closest_reason}. "
-            "Try --detector model, a tighter crop on the wound, or loosen the gate flags."
+            "Try a tighter crop on the wound, or the default detector."
         )
 
     mask = fill_holes(largest_component((scan.labels == scan.best_label).astype(np.uint8)))

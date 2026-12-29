@@ -28,34 +28,50 @@ One photo at a time:
 bandage place --image samples/forearm_scratch.jpg --out outputs
 ```
 
-## The two detector paths
+## The detector
 
-| path | flag | needs | what it is |
-| --- | --- | --- | --- |
-| colour (default) | `--detector color` | nothing beyond `requirements.txt` | classical: skin chroma, top-hat redness, gates, GrabCut |
-| model | `--detector model` | `pip install -r requirements-model.txt` plus a few hundred MB of weights | GroundingDINO text prompt + SAM point prompt |
+One detector: a pretrained wound-segmentation model, run on CPU through ONNX
+Runtime. A U-Net with a ResNet18 encoder, 320x320 input, trained for binary wound
+segmentation (WoundVision V6 stage 1, MIT per its model card).
 
-The default path is the guaranteed one: it runs with no download and no GPU, and
-every number in `outputs/report.md` comes from it. The model path is the upgrade
-for photos where colour does not separate the wound from the skin; it is
-implemented but **not exercised by the tests or by this report**, because the
-checkpoints are not part of this repository. Treat it as unverified.
+```bash
+python -m pip install -r requirements.txt   # numpy, OpenCV, onnxruntime
+bandage demo                                 # first run downloads 57 MB of weights
+```
+
+The weights are **not** in this repository. They are fetched once into
+`~/.cache/wound_bandage/models` (or `BANDAGE_MODEL_DIR`) and checked against a
+pinned SHA-256 and byte size before use; a failed download, a missing runtime or a
+hash mismatch stops the run with one line saying which. There is no fallback: a
+detector that quietly becomes a different detector is worse than a refusal. The
+licence and the provenance of the training data are recorded in
+`samples/licensed/LICENCES.md`.
+
+Why this and not colour thresholds: the classical detector this project started
+with asked "what here is redder or darker than the skin around it", which on a
+random sample of real photographs fires on 78% of wound photographs and 84% of
+healthy feet. It is still in the tree behind `--detector color` as a
+demonstration, and the table below says what it is worth, but it is not a path
+anyone should use.
 
 ## How it works
 
-**Detect.** The arm is found with a broad YCrCb skin mask (wide enough to hold
-warm indoor light, where skin sits at Cr 180 and Cb 76). Each pixel is then
-compared with its own neighbourhood rather than with a global colour: a
-morphological opening of the a\* channel and a closing of L\* give the local
-background, and the residual is a white top-hat on redness plus a weighted black
-top-hat on darkness. A Gaussian reference was tried first and marked the shaded
-side of the limb as a wound, which is why the reference is morphological.
+**Detect.** The frame is run through the segmentation model twice: once whole and
+once in four overlapping half-frame crops, combined by maximum. The second pass
+exists because the model works at 320x320 and was trained on clinical photographs
+of that size, while a phone photo of an arm is 4000px, so a 1 cm wound lands on
+two or three pixels in a single whole-frame pass. A photograph already at the
+model's own scale skips the fine pass, because upsampling invents detail rather
+than recovering it. The mask is the model's output thresholded at 0.5, with its
+largest connected region kept and holes filled.
 
-**Gate.** A candidate has to be 0.15% to 15% of the frame, at least 2.5 Lab units
-redder than the ring of skin around it, one solid blob (solidity 0.35), and clear
-of the frame edge. The floor is 0.15% rather than a rounder number because a 1 cm
-laceration on a full-frame arm photo is well under 0.5% of the frame. A rejected
-candidate reports which number it failed, so the message says why.
+**Assert.** The mask has to be a plausible single wound inside the frame, and if it
+is not, the run stops with the reason instead of placing something approximate: an
+empty mask (no wound, or one the model was not trained on), an area under 0.15% or
+over 15% of the frame, a mask running into the frame edge (the wound is cut off by
+the crop, so its size and centre cannot be trusted), or several separate regions
+where the largest holds under three quarters of the marked area. These are
+assertions about the shape of an answer, not thresholds fitted to a test set.
 
 **Refine.** GrabCut inside the detected box grown by 18%, seeded with the
 candidate mask, then open, close, largest blob, fill holes. The seed is taken
@@ -196,74 +212,91 @@ bandage licensed --samples samples/licensed --out outputs/licensed \
     --report outputs/licensed_report.md
 ```
 
-The result is 4 clean placements out of 20 photographs, and the table is more
-informative than the count:
+The result is 9 clean placements out of 10 wound photographs and 0 out of 4
+healthy controls, and the table is more informative than the count:
 
 | what happened | count | why |
 |---|---|---|
-| placed on the marked wound | 4 / 10 | all four are lower-limb wounds with a clear red or dark centre |
-| dressed the wrong region | 3 / 10 | the detector found something (a scrape, a fold, the wound's rim) but not the marked wound |
-| nothing proposed | 1 / 10 | the wound scored below the threshold: slough-covered, so it is not redder than the skin |
-| gate rejected the wound | 2 / 10 | both rejected for running into the frame edge, because the crops cut the limb |
-| healthy controls dressed | 4 / 4 | every healthy foot got a band-aid |
-| FUSeg (numbers only) | 6 / 6 fired | detected and placed, but there is no mask to score against |
+| placed on the marked wound | 9 / 10 | ground-truth Dice 0.32 to 0.90 |
+| dressed the wrong region | 0 / 10 | - |
+| nothing proposed | 1 / 10 | `05_lower_leg_linear_erythema`: an empty mask. The wound is redness under intact skin, and the model was trained on open wounds |
+| healthy controls dressed | 0 / 4 | all four correctly refused with an empty mask |
 
-Two findings matter more than the rest.
+The same photographs through the classical detector that preceded this, measured
+in the same run (`bandage licensed --compare-color`):
 
-**The gates do not reject healthy skin.** On 120 random wound photographs the
-detector fires on 78%; on 120 random healthy feet it fires on 84%. A detection
-here is not evidence of a wound: on this dataset the colour path is close to
-indiscriminate, and the gates that were supposed to stop a false positive stop
-nothing. On the four healthy controls it placed a dressing on a foot with no
-wound in every case.
+| detector | placed on the marked wound | healthy controls dressed | random wound sample | random healthy sample |
+|---|---|---|---|---|
+| colour (previous default) | 4 / 10 | 4 / 4 | 93 / 120 fired (78%) | 101 / 120 fired (84%) |
+| pretrained segmentation | 9 / 10 | 0 / 4 | 105 / 120 fired (88%) | 1 / 120 fired (1%) |
 
-**Dark skin defeats the skin model.** The skin mask is a fixed YCrCb chroma band.
-On the darkest healthy control only 30% of the frame reads as skin, so the foot
-itself is treated as non-skin and then scored as a wound: the whole foot was
-marked, and the dressing landed mid-foot. The band was widened in round two to
-hold warm indoor light, but it was never checked against dark skin, and that is
-the largest correctness gap in the detector.
+The random samples are 120 photographs each from the same deposit, seed 0, the
+same images for both detectors. A detection there means a mask that passed the
+assertions; on the ten scored photographs it means a Dice of 0.25 or better with
+the marked wound, so a detection on the wrong region counts as a miss.
+
+**Where the model still loses.** One wound in ten is missed, and it is a real
+limit rather than a threshold: linear erythema under intact skin, where the model
+marks nothing. Small wounds are found but loosely: Dice 0.32 to 0.42 on the three
+smallest (a 0.7% and a 1.4% lesion and the dark eschar), because a 320px input
+leaves a small lesion few pixels of boundary to work with. On the random wound
+sample 15 of 120 were refused: 3 empty masks, 7 under the 300px minimum, 5 above
+the 15% area ceiling. Those 15 are wound photographs where this detector produced
+nothing usable, and they are the honest cost of specificity.
+
+**Dark skin no longer decides detection.** The darkest healthy control used to be
+marked as a wound because only 30% of the frame read as skin under the fixed
+chroma band, so the foot itself scored. The segmentation model does not consult
+the skin mask at all: that control is now refused with an empty mask. The chroma
+band still exists, for one job only: measuring the limb's visible width as the
+millimetre ruler. It still reads only about 30% of that frame as skin, so on very
+dark skin the ruler is unreliable and the pipeline says so, but it can no longer
+turn healthy skin into a wound.
 
 ### What kind of photo it needs
 
-- The wound has to be redder or darker than the skin around it. A slough-covered
-  or pale ulcer with no red margin is not found.
-- The wound has to sit inside the frame. Anything touching the edge is rejected
-  by design, so a close crop that cuts the wound is a guaranteed miss.
-- The limb has to be recognisably skin under the chroma band: light to medium
-  tones, neutral to warm light. Dark skin and strong colour casts break it.
-- The photo has to be a whole-limb view, not a close crop. The millimetre sizing
-  reads the limb's visible width as 80 mm, so on a tight crop of a foot the strip
-  is sized from the wrong ruler and comes out large (the `strip/frame` column in
-  the report shows it: 0.57 to 0.65 of the frame on the two foot cases). The
-  pipeline now warns when the limb fills the frame.
+- The wound has to be an open wound of the kind the model was trained on: ulcers,
+  lacerations, abrasions, eschar, slough. Redness under intact skin, a fresh clean
+  incision and a healed scar all come back as an empty mask.
+- The wound has to sit inside the frame. A mask that runs into the frame edge is
+  refused, because a wound cut off by the crop has no trustworthy size or centre.
+- The limb does not have to be any particular skin tone for detection, and the
+  darkest control in the set is refused correctly. It does matter for sizing: the
+  millimetre ruler is a YCrCb skin band, and on very dark skin it reads only part
+  of the limb, so the strip comes out the wrong size. The pipeline warns when the
+  limb fills the frame or the band cannot see it.
+- A whole-limb view beats a close crop, for the same reason: the ruler is the
+  limb's visible width against an assumed 80 mm. On the two foot cases the strip
+  comes out at 0.65 and 0.70 of the frame (the `strip/frame` column in the report).
 - These clinical photographs are 331 px square, so the dressing is only about
   40 px wide. The 1:1 numbers in that report are limited by the source
   resolution, not by the renderer, and they are reported as measured.
 
 ### What it does when it cannot find a wound
 
-It refuses, with the number that stopped it, and writes nothing: no image, no
-dressing, no half-placed result. `--detector model` is the fallback for a photo
-the colour path cannot separate, and it is unverified (see below).
+It refuses, with the assertion that stopped it, and writes nothing: no image, no
+dressing, no half-placed result. "No wound in this photo" and "a wound this model
+was not trained on" look the same from here, and the message says both.
 
 ## Limits
 
-- A wound that is the same redness and brightness as the skin (a clean incision
-  under warm light) will not be found by the colour path. Use the model path.
-- A single solid wound larger than the morphological element is under-segmented at
-  its centre; the element is 9% of the short side, which suits the lacerations and
-  abrasions in `samples/` and not a large burn.
-- The millimetre sizing rests on one assumption, that the visible limb is about
-  80 mm wide. A wrist will be sized too small, a thigh too large.
-- The dressing is drawn, not photographed. The pad now carries real fibre
-  structure and the strip carries folds, so it holds up at 1:1 far better than a
-  flat fill, but a macro photograph of an actual dressing would still beat it.
+- A wound the model was not trained on is refused, not approximated: redness under
+  intact skin, a clean incision, a scar, a burn. That is the whole of the 1 in 10
+  miss on the licensed set.
+- Small lesions are found but segmented loosely: Dice 0.32 to 0.42 on the three
+  smallest in the test set, because a 320px input leaves few boundary pixels.
+- A single dressing covers the wound, and its size comes from the limb's visible
+  width against an assumed 80 mm. A wrist will be sized too small, a thigh too
+  large, and a tight crop of a foot comes out at 0.65 to 0.70 of the frame.
+- The limb-width ruler is still a YCrCb skin band. It no longer affects detection,
+  but on very dark skin it reads part of the limb and the dressing size suffers.
+- The dressing is drawn, not photographed. The pad carries real fibre structure
+  and the strip carries folds, so it holds up at 1:1 far better than a flat fill,
+  but a macro photograph of an actual dressing would still beat it.
 - Grain is matched in amplitude and correlation but not per channel, and the pad
   is slightly grainier than the arm around it (noise sigma ratio 1.4 to 1.9).
-- One dressing covers the wound. A wound as long as the limb is wide gets an
-  oversized strip rather than several, so on `samples/forearm_laceration.jpg` the
-  strip's far end reaches the edge of the arm.
+- The model is a research artifact, not a medical device, and this program is not
+  a clinical tool: it decides where a dressing goes in a photograph.
 
 ## Tests
 
@@ -272,8 +305,11 @@ python -m pip install -r requirements-dev.txt
 pytest
 ```
 
-49 tests over the geometry, the compositing maths, the metrics, detection on a
-drawn arm, the pipeline end to end and the CLI's exit codes. CI runs them on
+64 tests over the geometry, the compositing maths, the metrics, the mask
+assertions, weight handling, detection on a drawn arm, the pipeline end to end
+and the CLI's exit codes. The tests that place a band-aid on the drawn arm pin
+`--detector color`, because the pretrained model has never seen a cartoon arm and
+correctly reports nothing on one. CI runs them on
 Python 3.10 and 3.12 and then runs the CLI end to end on a drawn arm.
 
 ## Layout
@@ -282,8 +318,9 @@ Python 3.10 and 3.12 and then runs the CLI end to end on a drawn arm.
 src/wound_bandage/
   cli.py           place | demo | synthetic
   config.py        every number the pipeline uses, in one place
-  detect_color.py  the default detector
-  detect_model.py  GroundingDINO + SAM, optional
+  detect_onnx.py   the default detector: pretrained segmentation, weights, assertions
+  detect.py        which detector runs
+  detect_color.py  the classical detector, kept as a demonstration
   gates.py         plausibility limits on a candidate
   mask.py          GrabCut refinement, morphology helpers
   geometry.py      wound measurement, placement planning, fitting to the frame
@@ -303,8 +340,13 @@ outputs/           generated by `bandage demo`, committed as evidence
 
 Code MIT. The sample photographs keep their own licences and are listed in
 `samples/ATTRIBUTION.md`; outputs derived from a CC BY-SA sample carry that
-licence. Runtime dependencies are numpy (BSD) and OpenCV (Apache-2.0). The
-optional model path uses transformers (Apache-2.0), GroundingDINO and SAM
-(Apache-2.0). No code was copied from GPL or unlicensed wound-segmentation
-projects; the ideas (SAM for the mask, a band-aid composite, a coverage metric)
-are reimplemented.
+licence. Runtime dependencies are numpy (BSD), OpenCV (Apache-2.0) and ONNX
+Runtime (MIT).
+
+The detector's weights are **not** redistributed here: they are downloaded on
+first use from
+[huggingface.co/salmanid/woundvision-ai](https://huggingface.co/salmanid/woundvision-ai)
+and checked against a pinned SHA-256. The model card declares MIT. Its training
+data is a mix of CC BY 4.0, research/non-commercial and Apache 2.0 sources, which
+is recorded in `samples/licensed/LICENCES.md` along with the clean-provenance
+alternative that scored worse.

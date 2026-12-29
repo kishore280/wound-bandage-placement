@@ -16,7 +16,7 @@ from .compositing import (
     ring_mask,
 )
 from .config import Settings
-from .detect_color import detect_wound
+from .detect import detect
 from .errors import BandageError
 from .geometry import (
     Placement,
@@ -50,16 +50,8 @@ class PlacementResult:
 
 def run_placement(image: np.ndarray, settings: Settings) -> PlacementResult:
     """Detect the wound, plan the dressing, blend it in, and measure the result."""
-    if settings.detection.mode == "model":
-        from .detect_model import detect_wound_model
-
-        detection = detect_wound_model(image, settings.detection)
-    elif settings.detection.mode == "color":
-        detection = detect_wound(image, settings.detection, settings.gates)
-    else:
-        raise BandageError(
-            f"unknown detector mode {settings.detection.mode!r}; use 'color' or 'model'"
-        )
+    detection = detect(image, settings)
+    warnings: list[str] = []
 
     wound_mask, _ = refine_mask(image, detection.box, settings.mask, detection.coarse_mask)
     geometry = measure_wound(wound_mask)
@@ -67,7 +59,6 @@ def run_placement(image: np.ndarray, settings: Settings) -> PlacementResult:
         geometry, settings.placement, image.shape, detection.arm_width_px
     )
     placement = fit_inside(placement, image.shape, settings.placement.margin_px)
-    warnings: list[str] = []
     # The millimetre sizing reads the limb's width as 80 mm. When the limb fills
     # the frame, that says the photograph is about 80 mm across, which is only
     # true of a full-frame arm photo and not of a close crop.

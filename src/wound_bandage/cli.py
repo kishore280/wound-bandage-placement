@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import sys
 from dataclasses import asdict, replace
 from pathlib import Path
@@ -74,6 +75,19 @@ def build_parser() -> argparse.ArgumentParser:
         help="folder to sample at random for a detection rate (detection only); "
         "repeat for a second folder",
     )
+    licensed.add_argument(
+        "--compare-color",
+        action="store_true",
+        help="also run the classical colour detector on the same photographs and "
+        "write the before/after section",
+    )
+    licensed.add_argument(
+        "--sweep-json",
+        action="append",
+        default=None,
+        help="reuse a detection-rate measurement saved by an earlier run instead of "
+        "sampling the folder again; repeatable",
+    )
     licensed.add_argument("--sweep-count", type=int, default=0)
     licensed.add_argument("--sweep-seed", type=int, default=0)
     _add_shared_flags(licensed)
@@ -88,7 +102,13 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _add_shared_flags(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--detector", choices=("color", "model"), default="color")
+    parser.add_argument(
+        "--detector",
+        choices=("onnx", "color"),
+        default="onnx",
+        help="wound mask source: the pretrained segmentation model (default) or the "
+        "classical colour detector, which is a demonstration and not fit for use",
+    )
     parser.add_argument("--output-long-side", type=int, default=1400)
     parser.add_argument("--min-score", type=float, default=4.0)
     parser.add_argument("--threshold-sigma", type=float, default=2.6)
@@ -307,8 +327,20 @@ def command_demo(args: argparse.Namespace) -> int:
 
     out_dir = Path(args.out)
     summaries = []
+    placed: list[Path] = []
+    refused: list[tuple[str, str]] = []
     for sample in samples:
-        summary = process_file(sample, out_dir, settings)
+        try:
+            summary = process_file(sample, out_dir, settings)
+        except BandageError as error:
+            # One photograph the detector refuses does not stop the demo, but it is
+            # reported and it leaves no output behind: a stale result from an
+            # earlier run would be worse than no result.
+            refused.append((sample.stem, str(error)))
+            shutil.rmtree(out_dir / sample.stem, ignore_errors=True)
+            print(f"{sample.stem}: refused ({error})")
+            continue
+        placed.append(sample)
         summaries.append(summary)
         print(
             f"{summary['sample']}: coverage index "
@@ -316,11 +348,18 @@ def command_demo(args: argparse.Namespace) -> int:
         )
         for warning in summary["warnings"]:
             print(f"  warning: {warning}")
+    if refused:
+        print(
+            f"{len(refused)} of {len(samples)} photographs refused: "
+            + ", ".join(name for name, _ in refused)
+        )
+    if not placed:
+        return 2
 
     if args.skip_variance:
         return 0
 
-    placement_table, accuracy_table = _variance_tables(samples, settings, out_dir)
+    placement_table, accuracy_table = _variance_tables(placed, settings, out_dir)
     def _native(summary: dict, key: str) -> str:
         native = summary.get("realism_native")
         if not native:
@@ -390,7 +429,12 @@ def command_demo(args: argparse.Namespace) -> int:
 
 
 def command_licensed(args: argparse.Namespace) -> int:
-    from .licensed import evaluate_folder, sweep, write_licensed_report
+    from .licensed import (
+        comparison_section,
+        evaluate_folder,
+        sweep,
+        write_licensed_report,
+    )
 
     settings = settings_from_args(args)
     folder = Path(args.samples)
@@ -404,12 +448,38 @@ def command_licensed(args: argparse.Namespace) -> int:
             # No out_dir: nothing from this folder may be written into the repo.
             results += evaluate_folder(extra, settings, None, None)
     sweeps = []
+    cached: list[dict[str, object]] = []
+    for saved in args.sweep_json or []:
+        loaded = json.loads(Path(saved).read_text())
+        cached.extend(loaded if isinstance(loaded, list) else [loaded])
+    sweeps.extend(s for s in cached if s.get("detector") == settings.detection.mode)
     for folder_name in args.sweep_folder or []:
         if args.sweep_count > 0:
             sweeps.append(
                 sweep(Path(folder_name), settings, args.sweep_count, args.sweep_seed)
             )
-    report = write_licensed_report(results, Path(args.report), sweeps)
+    comparison = []
+    if args.compare_color and settings.detection.mode != "color":
+        # The same folder and the same random samples through the classical
+        # detector, so the before/after numbers are measured rather than recalled.
+        from dataclasses import replace as _replace
+
+        colour = settings.with_overrides(
+            detection=_replace(settings.detection, mode="color")
+        )
+        baseline = evaluate_folder(folder, colour, None, masks)
+        if args.extra_samples:
+            extra = Path(args.extra_samples)
+            if extra.is_dir():
+                baseline += evaluate_folder(extra, colour, None, None)
+        baseline_sweeps = [s for s in cached if s.get("detector") == "color"]
+        for folder_name in args.sweep_folder or []:
+            if args.sweep_count > 0:
+                baseline_sweeps.append(
+                    sweep(Path(folder_name), colour, args.sweep_count, args.sweep_seed)
+                )
+        comparison = comparison_section(results, baseline, sweeps, baseline_sweeps)
+    report = write_licensed_report(results, Path(args.report), sweeps, comparison)
     hits = sum(1 for r in results if r.verdict == "hit")
     print(f"{hits}/{len(results)} placed cleanly; report: {report}")
     for result in results:
