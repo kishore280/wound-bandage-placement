@@ -1,0 +1,34 @@
+{
+  "sample": "01_forearm_small_round",
+  "source": "samples/licensed/01_forearm_small_round.jpg",
+  "detector": "color",
+  "image_size": [
+    331,
+    331
+  ],
+  "wound_center": [
+    175.9,
+    180.3
+  ],
+  "wound_length_px": 57.9,
+  "wound_width_px": 40.9,
+  "wound_angle_deg": 15.5,
+  "bandage_length_px": 116.2,
+  "bandage_width_px": 48.3,
+  "bandage_angle_deg": 15.5,
+  "metrics": {
+    "wound_px": 1764,
+    "exposed_px": 0,
+    "over_px": 3322,
+    "covered_px": 1764,
+    "exposed_fraction": 0.0,
+    "over_fraction": 1.883219954648526,
+    "coverage_index": 1.883219954648526
+  },
+  "realism": {
+    "seam_delta_e00": 7.684147107878734,
+    "boundary_gradient_ratio": 2.5026495456695557,
+    "noise_sigma_ratio": 1.0657318832560119
+  },
+  "warnings": []
+}

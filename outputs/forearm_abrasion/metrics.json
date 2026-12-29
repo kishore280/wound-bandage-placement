@@ -1,6 +1,6 @@
 {
   "sample": "forearm_abrasion",
-  "source": "/workspace/wbp/samples/forearm_abrasion.jpg",
+  "source": "samples/forearm_abrasion.jpg",
   "detector": "color",
   "image_size": [
     787,
@@ -19,16 +19,25 @@
   "metrics": {
     "wound_px": 35271,
     "exposed_px": 0,
-    "over_px": 73227,
+    "over_px": 73211,
     "covered_px": 35271,
     "exposed_fraction": 0.0,
-    "over_fraction": 2.0761248617844688,
-    "coverage_index": 2.0761248617844688
+    "over_fraction": 2.0756712313231835,
+    "coverage_index": 2.0756712313231835
   },
   "realism": {
-    "seam_delta_e00": 2.8901669099788894,
-    "boundary_gradient_ratio": 1.9246681928634644,
-    "noise_sigma_ratio": 1.3947884406429896
+    "seam_delta_e00": 6.733272014096547,
+    "boundary_gradient_ratio": 2.06575083732605,
+    "noise_sigma_ratio": 1.337309802250254
   },
-  "warnings": []
+  "warnings": [],
+  "realism_native": {
+    "seam_delta_e00": 7.699410060273041,
+    "boundary_gradient_ratio": 2.1739869117736816,
+    "noise_sigma_ratio": 1.1631000029322358
+  },
+  "native_size": [
+    1920,
+    3415
+  ]
 }

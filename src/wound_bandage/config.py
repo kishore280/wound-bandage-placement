@@ -106,10 +106,10 @@ class RenderConfig:
 
     pad_length_fraction: float = 0.38
     pad_width_fraction: float = 0.70
-    adhesive_color: tuple[float, float, float] = (0.87, 0.77, 0.61)
-    pad_color: tuple[float, float, float] = (0.88, 0.82, 0.69)
+    adhesive_color: tuple[float, float, float] = (0.89, 0.81, 0.68)
+    pad_color: tuple[float, float, float] = (0.93, 0.89, 0.79)
     border_color: tuple[float, float, float] = (0.72, 0.60, 0.44)
-    adhesive_alpha: float = 0.58
+    adhesive_alpha: float = 0.50
     supersample: int = 4
     # Weave and perforation sizes are given in output pixels and converted to
     # sprite pixels inside the renderer, so the fibre detail is the same physical
@@ -117,7 +117,17 @@ class RenderConfig:
     # wide at the demo's output size, so 1 mm is roughly 14 px and a 0.5 mm thread
     # pitch lands near 6-7 px: the strongest frequency the eye has, which is why
     # the pad has to carry real fibre detail at 1:1.
-    weave_pitch_px: float = 4.2
+    # Gauze, not knit: 0.75 mm between thread centres is what the reference
+    # dressing in samples/forearm_laceration.jpg measures at 1:1. The pitch is
+    # physical and converted through the strip's own width, so the mesh stays the
+    # same size on the arm at any output scale.
+    weave_pitch_mm: float = 0.85
+    # Fraction of each cell the thread covers; the rest is the aperture.
+    weave_duty: float = 0.55
+    # How dark a hole reads. A hole looks into the pad, so it is much darker than
+    # the thread, and that contrast is most of what makes gauze look like gauze.
+    aperture_darkness: float = 0.52
+    strip_width_mm: float = 19.0
     perforation_spacing_px: float = 14.0
 
 

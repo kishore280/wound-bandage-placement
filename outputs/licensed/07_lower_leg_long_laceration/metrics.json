@@ -1,0 +1,34 @@
+{
+  "sample": "07_lower_leg_long_laceration",
+  "source": "samples/licensed/07_lower_leg_long_laceration.jpg",
+  "detector": "color",
+  "image_size": [
+    331,
+    331
+  ],
+  "wound_center": [
+    188.9,
+    99.1
+  ],
+  "wound_length_px": 84.7,
+  "wound_width_px": 40.3,
+  "wound_angle_deg": 103.7,
+  "bandage_length_px": 174.5,
+  "bandage_width_px": 47.5,
+  "bandage_angle_deg": 103.7,
+  "metrics": {
+    "wound_px": 2539,
+    "exposed_px": 0,
+    "over_px": 5172,
+    "covered_px": 2539,
+    "exposed_fraction": 0.0,
+    "over_fraction": 2.0370224497833793,
+    "coverage_index": 2.0370224497833793
+  },
+  "realism": {
+    "seam_delta_e00": 25.02705822029662,
+    "boundary_gradient_ratio": 3.6628124713897705,
+    "noise_sigma_ratio": 0.9675370371514378
+  },
+  "warnings": []
+}

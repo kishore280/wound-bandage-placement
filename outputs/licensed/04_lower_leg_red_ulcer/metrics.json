@@ -1,0 +1,38 @@
+{
+  "sample": "04_lower_leg_red_ulcer",
+  "source": "samples/licensed/04_lower_leg_red_ulcer.jpg",
+  "detector": "color",
+  "image_size": [
+    331,
+    331
+  ],
+  "wound_center": [
+    185.5,
+    184.7
+  ],
+  "wound_length_px": 137.0,
+  "wound_width_px": 88.8,
+  "wound_angle_deg": 98.2,
+  "bandage_length_px": 127.3,
+  "bandage_width_px": 71.5,
+  "bandage_angle_deg": 98.2,
+  "metrics": {
+    "wound_px": 9518,
+    "exposed_px": 2055,
+    "over_px": 418,
+    "covered_px": 7463,
+    "exposed_fraction": 0.2159067030888842,
+    "over_fraction": 0.04391678924143728,
+    "coverage_index": 0.69163689850809
+  },
+  "realism": {
+    "seam_delta_e00": 2.996826491721536,
+    "boundary_gradient_ratio": 2.2533090114593506,
+    "noise_sigma_ratio": 1.254018198467206
+  },
+  "warnings": [
+    "band-aid shrunk to stay on the arm (only 90% of it was on skin)",
+    "band-aid shrunk to stay on the arm (only 93% of it was on skin)",
+    "band-aid shrunk to stay on the arm (only 96% of it was on skin)"
+  ]
+}

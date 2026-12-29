@@ -183,6 +183,70 @@ measurements above are the stand-in.
   variance and the match would over-blur the dressing, so a fixed one-pixel
   softening is used instead.
 
+## The licensed test set: what it exposes
+
+`samples/licensed/` holds ten wound photographs and four healthy controls from a
+CC BY 4.0 deposit (Mendeley `hsj38fwnvr` v3, attribution in
+`samples/licensed/LICENCES.md`). Nobody chose them for this program, which is the
+point: `bandage licensed` runs the shipped pipeline on all of them and writes
+`outputs/licensed_report.md` with every failure kept in the table.
+
+```bash
+bandage licensed --samples samples/licensed --out outputs/licensed \
+    --report outputs/licensed_report.md
+```
+
+The result is 4 clean placements out of 20 photographs, and the table is more
+informative than the count:
+
+| what happened | count | why |
+|---|---|---|
+| placed on the marked wound | 4 / 10 | all four are lower-limb wounds with a clear red or dark centre |
+| dressed the wrong region | 3 / 10 | the detector found something (a scrape, a fold, the wound's rim) but not the marked wound |
+| nothing proposed | 1 / 10 | the wound scored below the threshold: slough-covered, so it is not redder than the skin |
+| gate rejected the wound | 2 / 10 | both rejected for running into the frame edge, because the crops cut the limb |
+| healthy controls dressed | 4 / 4 | every healthy foot got a band-aid |
+| FUSeg (numbers only) | 6 / 6 fired | detected and placed, but there is no mask to score against |
+
+Two findings matter more than the rest.
+
+**The gates do not reject healthy skin.** On 120 random wound photographs the
+detector fires on 78%; on 120 random healthy feet it fires on 84%. A detection
+here is not evidence of a wound: on this dataset the colour path is close to
+indiscriminate, and the gates that were supposed to stop a false positive stop
+nothing. On the four healthy controls it placed a dressing on a foot with no
+wound in every case.
+
+**Dark skin defeats the skin model.** The skin mask is a fixed YCrCb chroma band.
+On the darkest healthy control only 30% of the frame reads as skin, so the foot
+itself is treated as non-skin and then scored as a wound: the whole foot was
+marked, and the dressing landed mid-foot. The band was widened in round two to
+hold warm indoor light, but it was never checked against dark skin, and that is
+the largest correctness gap in the detector.
+
+### What kind of photo it needs
+
+- The wound has to be redder or darker than the skin around it. A slough-covered
+  or pale ulcer with no red margin is not found.
+- The wound has to sit inside the frame. Anything touching the edge is rejected
+  by design, so a close crop that cuts the wound is a guaranteed miss.
+- The limb has to be recognisably skin under the chroma band: light to medium
+  tones, neutral to warm light. Dark skin and strong colour casts break it.
+- The photo has to be a whole-limb view, not a close crop. The millimetre sizing
+  reads the limb's visible width as 80 mm, so on a tight crop of a foot the strip
+  is sized from the wrong ruler and comes out large (the `strip/frame` column in
+  the report shows it: 0.57 to 0.65 of the frame on the two foot cases). The
+  pipeline now warns when the limb fills the frame.
+- These clinical photographs are 331 px square, so the dressing is only about
+  40 px wide. The 1:1 numbers in that report are limited by the source
+  resolution, not by the renderer, and they are reported as measured.
+
+### What it does when it cannot find a wound
+
+It refuses, with the number that stopped it, and writes nothing: no image, no
+dressing, no half-placed result. `--detector model` is the fallback for a photo
+the colour path cannot separate, and it is unverified (see below).
+
 ## Limits
 
 - A wound that is the same redness and brightness as the skin (a clean incision

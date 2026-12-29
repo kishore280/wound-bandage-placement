@@ -1,0 +1,37 @@
+{
+  "sample": "h3_healthy_foot_pale",
+  "source": "samples/licensed/h3_healthy_foot_pale.jpg",
+  "detector": "color",
+  "image_size": [
+    331,
+    331
+  ],
+  "wound_center": [
+    36.4,
+    108.3
+  ],
+  "wound_length_px": 55.2,
+  "wound_width_px": 38.7,
+  "wound_angle_deg": 177.9,
+  "bandage_length_px": 88.4,
+  "bandage_width_px": 35.4,
+  "bandage_angle_deg": 177.9,
+  "metrics": {
+    "wound_px": 1535,
+    "exposed_px": 314,
+    "over_px": 1661,
+    "covered_px": 1221,
+    "exposed_fraction": 0.2045602605863192,
+    "over_fraction": 1.082084690553746,
+    "coverage_index": 1.6957654723127036
+  },
+  "realism": {
+    "seam_delta_e00": 8.25402968949782,
+    "boundary_gradient_ratio": 2.641946792602539,
+    "noise_sigma_ratio": 1.2389509096143558
+  },
+  "warnings": [
+    "band-aid shrunk to stay on the arm (only 94% of it was on skin)",
+    "band-aid shrunk to stay on the arm (only 97% of it was on skin)"
+  ]
+}

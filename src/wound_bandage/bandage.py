@@ -90,6 +90,78 @@ def _gabor_noise(
     return ((field - field.mean()) / spread_value).astype(np.float32)
 
 
+def _gauze_field(
+    shape: tuple[int, int],
+    pitch_px: float,
+    duty: float,
+    seed: int = 21,
+) -> tuple[np.ndarray, np.ndarray]:
+    """An open-weave gauze: two thread systems, plain weave, holes between them.
+
+    A plain weave is the crossing of a warp thread and a weft thread, one over the
+    other, with a square aperture wherever neither covers the surface. That is why
+    gauze reads as gauze and a smooth weave does not: the pad has holes in it, and
+    the holes are dark because they look into the pad rather than at it.
+
+    Threads wander and vary in width, because a printed grid is exactly what a
+    drawn pad looks like when it is wrong. Returns the height field in [0, 1] and
+    the aperture mask in [0, 1].
+    """
+    height, width = shape
+    pitch = max(2.0, float(pitch_px))
+    rng = np.random.default_rng(seed)
+
+    # A smooth distortion field bends the whole grid, the way cloth does when it
+    # is pulled onto a limb; without it the mesh is a printed pattern.
+    coarse = max(4, int(max(height, width) / max(4.0, pitch * 2.0)))
+    distortion = rng.normal(0.0, 1.0, (coarse, coarse)).astype(np.float32)
+    distortion = cv2.GaussianBlur(distortion, (0, 0), 1.2)
+    distortion = cv2.resize(distortion, (width, height), interpolation=cv2.INTER_CUBIC)
+    distortion /= max(1e-6, float(distortion.std()))
+
+    ys, xs = np.mgrid[0:height, 0:width].astype(np.float32)
+    u = (xs + 0.16 * pitch * distortion) / pitch
+    v = (ys + 0.16 * pitch * np.roll(distortion, 1, axis=0)) / pitch
+
+    iu = np.floor(u).astype(np.int32)
+    iv = np.floor(v).astype(np.int32)
+    fu = u - iu
+    fv = v - iv
+
+    # Per-thread width, so no two threads are the same thickness.
+    widths = 1.0 + 0.14 * np.random.default_rng(seed + 1).normal(0.0, 1.0, 4096).astype(np.float32)
+    duty_u = np.clip(duty * widths[iu % 4096], 0.30, 0.86)
+    duty_v = np.clip(duty * widths[iv % 4096], 0.30, 0.86)
+
+    def thread_profile(f: np.ndarray, cover: np.ndarray) -> np.ndarray:
+        """A rounded thread cross-section: zero outside its own width."""
+        phase = np.clip(f / np.maximum(cover, 1e-3), 0.0, 1.0)
+        # ^0.65 fattens the thread where it meets its neighbours, which is what
+        # rounds a gauze hole off at the corners instead of leaving a square gap.
+        profile = np.sin(np.pi * phase) ** 0.65
+        return np.where(f < cover, profile, 0.0)
+
+    warp = thread_profile(fu, duty_u)
+    weft = thread_profile(fv, duty_v)
+
+    # Plain weave: alternate which thread rides on top, cell by cell.
+    on_top = ((iu + iv) % 2) == 0
+    warp_h = np.where(on_top, warp, 0.55 * warp)
+    weft_h = np.where(on_top, 0.55 * weft, weft)
+    height_field = np.maximum(warp_h, weft_h)
+
+    # Slubs and thinning along a thread, at a scale much longer than the pitch.
+    along = np.random.default_rng(seed + 2).normal(0.0, 1.0, (1, max(8, int(width / 4))))
+    along = cv2.resize(along, (width, 1), interpolation=cv2.INTER_CUBIC)
+    along = cv2.GaussianBlur(along, (0, 0), max(1.0, pitch * 0.6))
+    along = np.clip(1.0 + 0.18 * along / max(1e-6, float(along.std())), 0.6, 1.4)
+    height_field = height_field * along
+
+    aperture = ((warp <= 1e-3) & (weft <= 1e-3)).astype(np.float32)
+    aperture = cv2.GaussianBlur(aperture, (0, 0), max(0.45, 0.18 * pitch))
+    return height_field.astype(np.float32), np.clip(aperture, 0.0, 1.0)
+
+
 def _normals(height: np.ndarray, scale: float) -> np.ndarray:
     """Surface normals from a height field by central differences."""
     dx = (np.roll(height, -1, axis=1) - np.roll(height, 1, axis=1)) * 0.5
@@ -160,8 +232,8 @@ def _crease_pass(
     core_soft = cv2.GaussianBlur(core, (0, 0), max(1.2, 3.5 * pixel_scale))
     # Occlusion is stronger where the surface turns away from the light.
     away = np.clip(0.55 - 0.45 * light_local[2], 0.15, 1.0)
-    shade = shade * (1.0 - 0.08 * away * core_soft)
-    shade = shade * (1.0 + 0.07 * ridge)
+    shade = shade * (1.0 - 0.13 * away * core_soft)
+    shade = shade * (1.0 + 0.10 * ridge)
     return shade
 
 
@@ -205,7 +277,9 @@ def render_dressing(
 
     # Creases: a buckle across the strip near one end, a shorter diagonal crease
     # in the opposite wing. Amplitude is in sprite pixels so it scales with size.
-    amplitude = max(2.0, 0.042 * width)
+    # A fold deep enough to see: the round-six folds were too subtle for the
+    # lifted corner to register at 1:1, which is a depth problem, not a light one.
+    amplitude = max(2.5, 0.075 * width)
     creases = (
         (0.18, 82.0, 0.38 * width, amplitude, 0.055, 0.13),
         (0.74, 124.0, 0.26 * width, 0.5 * amplitude, 0.045, 0.10),
@@ -219,7 +293,7 @@ def render_dressing(
     tip = np.clip((columns - tip_start) / max(1.0, length - tip_start), 0.0, 1.0) ** 1.6
     corner = np.clip((rows - width * 0.35) / max(1.0, width * 0.65), 0.0, 1.0) ** 1.3
     lift = (tip[None, :] * corner).astype(np.float32)
-    height = height + lift * (0.08 * width)
+    height = height + lift * (0.13 * width)
 
     # Silhouette notch: a fold deep enough to shade has to move the outline.
     notch = 1.0 - 0.035 * np.clip(core.max(axis=0) / max(1e-6, core.max()), 0.0, 1.0)
@@ -250,25 +324,29 @@ def render_dressing(
     sprite[pad_bool, 2] = config.pad_color[0]
     sprite[pad_bool, 3] = 1.0
 
-    # ---- pad material -------------------------------------------------------
-    # Weave pitch is set in output pixels and converted to sprite pixels, so the
-    # fibre detail is the same size on the arm whatever the strip's size is.
-    pitch_out = max(3.0, float(config.weave_pitch_px) * pixel_scale)
+    # ---- pad material: open-weave gauze -------------------------------------
+    # A gauze pad is a plain weave with holes you can see through, not a fine
+    # knit. The pitch is physical: 0.75 mm between thread centres, converted to
+    # output pixels through the strip's own width, so the mesh is the same size
+    # on the arm whatever the strip's size is. The reference dressing in
+    # samples/forearm_laceration.jpg measures about 0.75 mm hole pitch at 1:1,
+    # and a 4 px knit is what made the pad read as fabric rather than gauze.
+    px_per_mm = width_px / max(1e-6, float(config.strip_width_mm))
+    pitch_out = float(config.weave_pitch_mm) * px_per_mm
     pitch = pitch_out * px
-    warp = _gabor_noise((width, length), pitch, 8.0, seed=11)
-    weft = _gabor_noise((width, length), pitch, 98.0, seed=12)
-    # A second, finer octave: individual fibres inside the threads.
-    fuzz = _gabor_noise((width, length), pitch * 0.42, 45.0, seed=13, spread=0.5)
-    weave = 0.62 * warp + 0.62 * weft + 0.35 * fuzz
-    weave = weave / max(1e-6, float(weave[pad_bool].std()))
-    # Fade the weave out where its pitch falls under about two output pixels,
-    # where it would alias into moire rather than read as fabric.
-    fade = float(np.clip((pitch_out / pixel_scale - 1.4) / 1.6, 0.0, 1.0))
-    weave = weave * fade
+    gauze, aperture = _gauze_field((width, length), pitch, config.weave_duty, seed=21)
+    # A finer octave: loose fibres lying across the threads.
+    fuzz = _gabor_noise((width, length), max(1.5, pitch * 0.22), 45.0, seed=13, spread=0.5)
+    fuzz = fuzz / max(1e-6, float(fuzz.std()))
+    # Fade the mesh out where its pitch falls under about two output pixels,
+    # where it would alias into moire rather than read as gauze.
+    fade = float(np.clip((pitch_out - 2.0) / 2.0, 0.0, 1.0))
+    gauze = gauze * fade
+    aperture = aperture * fade
 
-    pad_height = 0.9 * weave + 0.35 * np.roll(weave, 1, axis=1)
-    pad_height = cv2.GaussianBlur(pad_height, (0, 0), max(0.6, 0.7 * px))
-    pad_normals = _normals(pad_height * (2.2 * px), scale=1.0)
+    pad_height = gauze + 0.10 * fuzz * (1.0 - aperture)
+    pad_height = cv2.GaussianBlur(pad_height, (0, 0), max(0.5, 0.35 * px))
+    pad_normals = _normals(pad_height * (3.4 * px), scale=1.0)
     light_local = np.array(
         [light_direction[0], light_direction[1], 0.55], dtype=np.float32
     )
@@ -289,10 +367,15 @@ def render_dressing(
         + pad_normals[..., 2] * half[2],
         0.0,
         1.0,
-    ) ** 24
-    albedo = 1.0 + 0.040 * weave
-    relief = (0.91 + 0.15 * diffuse) * albedo
-    pad_shade = relief + 0.06 * specular
+    ) ** 26
+    # The hole in a gauze is a hole: it reads dark because it is looking into the
+    # pad, and the thread wall on the light side of it catches a little light.
+    hole = aperture * config.aperture_darkness
+    albedo = (1.0 - hole) * (1.0 + 0.045 * fuzz) + 0.02
+    relief = (0.88 + 0.20 * diffuse) * albedo
+    # Gauze is matte: a strong specular on every thread reads as glitter, which
+    # is the one thing a fabric never does.
+    pad_shade = relief + 0.028 * specular * (1.0 - aperture)
     sprite[..., :3] = np.where(
         pad_bool[..., None], sprite[..., :3] * pad_shade[..., None], sprite[..., :3]
     )
@@ -390,7 +473,7 @@ def render_dressing(
         # shadow right where it leaves the skin.
         shade = shade * (1.0 + 0.0 * lift)
         under = np.clip(np.roll(lift, int(max(1, 1.2 * px)), axis=1) - lift, 0.0, 1.0)
-        shade = shade * (1.0 - 0.35 * under)
+        shade = shade * (1.0 - 0.45 * under)
         shade = cv2.GaussianBlur(shade, (0, 0), max(0.5, 0.8 * px))
         sprite[..., :3] = np.clip(sprite[..., :3] * shade[..., None], 0.0, 1.0)
 

@@ -20,7 +20,7 @@ import numpy as np
 
 from .config import DetectionConfig, GateConfig
 from .errors import NoSkinFoundError, NoWoundFoundError
-from .gates import evaluate_candidate
+from .gates import GateResult, evaluate_candidate
 from .mask import fill_holes, largest_component
 
 
@@ -34,6 +34,30 @@ class Detection:
     source: str
     arm_width_px: float
     limb_mask: np.ndarray
+
+
+@dataclass(frozen=True)
+class Diagnosis:
+    """Why detection succeeded or failed, in the numbers the gates use.
+
+    :func:`detect_wound` reports a failure as one sentence. That is the right
+    thing for a user and the wrong thing for a test report, which needs the
+    measurement behind the rejection: which gate fired, on what number, and on
+    which candidate. This carries the same scan without raising, so a miss can
+    be attributed to a gate rather than to "no wound found".
+    """
+
+    skin_fraction: float
+    threshold: float
+    candidate_count: int
+    # The strongest candidate the scan found, whether or not it was accepted.
+    best: GateResult | None
+    accepted: bool
+    failure: str  # "", "no_skin" or "no_candidate"
+    message: str
+    # The largest rejected candidate, so a report can say whether the gate
+    # turned away the real wound or something that was never the wound.
+    candidate_mask: np.ndarray | None = None
 
 
 def skin_mask(image: np.ndarray, config: DetectionConfig) -> np.ndarray:
@@ -85,8 +109,18 @@ def arm_width_px(skin: np.ndarray) -> float:
     binary = (skin > 0).astype(np.uint8)
     if binary.sum() == 0:
         return 0.0
+    height, width = binary.shape[:2]
+    # A skin mask with no background at all has no distance transform: OpenCV
+    # returns a sentinel so large that doubling it overflows, which then feeds an
+    # infinite limb width into the millimetre sizing. The limb fills the frame in
+    # that case, so the frame is the measurement.
+    if int(binary.min()) > 0:
+        return float(min(height, width))
     distance = cv2.distanceTransform(binary, cv2.DIST_L2, 5)
-    return float(2.0 * distance.max())
+    # A limb cropped by the frame edge has no nearest zero on that side, so the
+    # widest circle can be wider than the photograph. The frame's diagonal bounds
+    # it: nothing inside a photograph is wider than that.
+    return float(min(2.0 * float(distance.max()), float(np.hypot(height, width))))
 
 
 def robust_threshold(values: np.ndarray, sigma: float, floor: float) -> float:
@@ -139,19 +173,50 @@ def wound_score(image: np.ndarray, skin: np.ndarray, config: DetectionConfig) ->
     )
 
 
-def detect_wound(
-    image: np.ndarray,
-    config: DetectionConfig,
-    gates: GateConfig,
-) -> Detection:
-    """Find the wound-like region, or raise with what was actually tried."""
+@dataclass(frozen=True)
+class _Scan:
+    """One pass of the detector, before anything is raised or accepted."""
+
+    smoothed: np.ndarray
+    skin: np.ndarray
+    skin_fraction: float
+    threshold: float
+    labels: np.ndarray
+    best_label: int | None
+    accepted_verdict: GateResult | None
+    closest_verdict: GateResult | None
+    closest_mask: np.ndarray | None
+    closest_reason: str
+    candidate_count: int
+    score: np.ndarray
+    limb: np.ndarray
+
+
+def _scan(image: np.ndarray, config: DetectionConfig, gates: GateConfig) -> _Scan:
+    """Skin, score, threshold, candidate blobs and the gate verdict on each.
+
+    Shared by :func:`detect_wound`, which raises on a miss, and
+    :func:`diagnose_wound`, which reports the numbers behind the miss.
+    """
     smoothed = cv2.bilateralFilter(image, 7, 40, 40)
     skin = skin_mask(smoothed, config)
     skin_fraction = float((skin > 0).mean())
     if skin_fraction < config.min_skin_fraction:
-        raise NoSkinFoundError(
-            f"only {skin_fraction:.1%} of the frame reads as skin; the detector needs "
-            "the arm to fill more of the photo"
+        empty = np.zeros(image.shape[:2], np.float32)
+        return _Scan(
+            smoothed=smoothed,
+            skin=skin,
+            skin_fraction=skin_fraction,
+            threshold=float("nan"),
+            labels=np.zeros(image.shape[:2], np.int32),
+            best_label=None,
+            accepted_verdict=None,
+            closest_verdict=None,
+            closest_mask=None,
+            closest_reason="",
+            candidate_count=0,
+            score=empty,
+            limb=skin,
         )
     score = wound_score(smoothed, skin, config)
 
@@ -171,38 +236,128 @@ def detect_wound(
 
     count, labels, stats, _ = cv2.connectedComponentsWithStats(candidate, connectivity=8)
     best: tuple[float, int] | None = None
+    best_verdict: GateResult | None = None
     closest_reason = "nothing stood out above the score threshold at all"
     closest_area = -1.0
+    closest_verdict: GateResult | None = None
+    closest_mask: np.ndarray | None = None
+    seen = 0
     for label in range(1, count):
         blob = (labels == label).astype(np.uint8)
         area = float(stats[label, cv2.CC_STAT_AREA])
         if area < 32:
             continue
+        seen += 1
         verdict = evaluate_candidate(smoothed, blob, skin, gates)
         if not verdict.passed:
             if area > closest_area:
                 closest_area = area
                 closest_reason = verdict.reason
+                closest_verdict = verdict
+                closest_mask = blob
             continue
         strength = float(score[blob > 0].mean())
         weight = area * strength
         if best is None or weight > best[0]:
             best = (weight, label)
+            best_verdict = verdict
 
-    if best is None:
+    return _Scan(
+        smoothed=smoothed,
+        skin=skin,
+        skin_fraction=skin_fraction,
+        threshold=threshold,
+        labels=labels,
+        best_label=None if best is None else int(best[1]),
+        accepted_verdict=best_verdict,
+        closest_verdict=closest_verdict,
+        closest_mask=closest_mask,
+        closest_reason=closest_reason,
+        candidate_count=seen,
+        score=score,
+        limb=limb,
+    )
+
+
+def detect_wound(
+    image: np.ndarray,
+    config: DetectionConfig,
+    gates: GateConfig,
+) -> Detection:
+    """Find the wound-like region, or raise with what was actually tried."""
+    scan = _scan(image, config, gates)
+    if scan.skin_fraction < config.min_skin_fraction:
+        raise NoSkinFoundError(
+            f"only {scan.skin_fraction:.1%} of the frame reads as skin; the detector needs "
+            "the arm to fill more of the photo"
+        )
+    if scan.best_label is None:
         raise NoWoundFoundError(
-            f"no wound found: the best candidate was rejected because {closest_reason}. "
+            f"no wound found: the best candidate was rejected because {scan.closest_reason}. "
             "Try --detector model, a tighter crop on the wound, or loosen the gate flags."
         )
 
-    mask = fill_holes(largest_component((labels == best[1]).astype(np.uint8)))
+    mask = fill_holes(largest_component((scan.labels == scan.best_label).astype(np.uint8)))
     ys, xs = np.nonzero(mask)
     box = (int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1)
     return Detection(
         box=box,
         coarse_mask=mask * 255,
-        score=score,
+        score=scan.score,
         source="color",
-        arm_width_px=arm_width_px(skin),
-        limb_mask=arm_region(skin),
+        arm_width_px=arm_width_px(scan.skin),
+        limb_mask=arm_region(scan.skin),
+    )
+
+
+def diagnose_wound(
+    image: np.ndarray,
+    config: DetectionConfig,
+    gates: GateConfig,
+) -> Diagnosis:
+    """The same scan as :func:`detect_wound`, reported instead of raised.
+
+    A test report needs to say which gate rejected a photo and on what number.
+    The detector's own error message says it in prose; this returns the
+    measurements, so a miss can be attributed to a specific limit.
+    """
+    scan = _scan(image, config, gates)
+    if scan.skin_fraction < config.min_skin_fraction:
+        return Diagnosis(
+            skin_fraction=scan.skin_fraction,
+            threshold=scan.threshold,
+            candidate_count=0,
+            best=None,
+            accepted=False,
+            failure="no_skin",
+            message=(
+                f"only {scan.skin_fraction:.1%} of the frame reads as skin, below the "
+                f"{config.min_skin_fraction:.1%} floor"
+            ),
+        )
+    if scan.best_label is None:
+        best = scan.closest_verdict
+        failure = "no_candidate" if best is None else "gate"
+        return Diagnosis(
+            skin_fraction=scan.skin_fraction,
+            threshold=scan.threshold,
+            candidate_count=scan.candidate_count,
+            best=best,
+            accepted=False,
+            failure=failure,
+            message=(
+                "no candidate survived the score threshold"
+                if best is None
+                else scan.closest_reason
+            ),
+            candidate_mask=scan.closest_mask,
+        )
+    return Diagnosis(
+        skin_fraction=scan.skin_fraction,
+        threshold=scan.threshold,
+        candidate_count=scan.candidate_count,
+        best=scan.accepted_verdict,
+        accepted=True,
+        failure="",
+        message="",
     )

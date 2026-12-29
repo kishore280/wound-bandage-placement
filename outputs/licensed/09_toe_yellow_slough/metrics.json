@@ -1,0 +1,36 @@
+{
+  "sample": "09_toe_yellow_slough",
+  "source": "samples/licensed/09_toe_yellow_slough.jpg",
+  "detector": "color",
+  "image_size": [
+    331,
+    331
+  ],
+  "wound_center": [
+    116.2,
+    186.6
+  ],
+  "wound_length_px": 85.8,
+  "wound_width_px": 55.3,
+  "wound_angle_deg": 68.4,
+  "bandage_length_px": 188.9,
+  "bandage_width_px": 69.2,
+  "bandage_angle_deg": 68.4,
+  "metrics": {
+    "wound_px": 2849,
+    "exposed_px": 0,
+    "over_px": 8952,
+    "covered_px": 2849,
+    "exposed_fraction": 0.0,
+    "over_fraction": 3.142155142155142,
+    "coverage_index": 3.142155142155142
+  },
+  "realism": {
+    "seam_delta_e00": 2.654111826078386,
+    "boundary_gradient_ratio": 3.036616086959839,
+    "noise_sigma_ratio": 1.5814467036320665
+  },
+  "warnings": [
+    "the limb fills the frame, so the 80 mm sizing assumption makes the dressing large: this photo is probably a close crop rather than a whole limb"
+  ]
+}

@@ -63,11 +63,11 @@ The synthetic arm is drawn with a known wound mask, so these numbers are accurac
 
 ## Composite realism: display scale and 1:1
 
-The first three columns are measured on the 1400px image the pipeline writes; the last four on the photograph's own pixels, which is where a composite is actually judged. At 1:1 both numbers look worse, and that is the honest reading: at display size a missing weave and a soft seam average away. Seam dE00 is the colour step across the dressing's edge, so a large value is expected and correct: a plaster is a different material from skin, and a value near zero would mean the patch had been tinted to skin. Boundary gradient ratio compares the edge's gradient with the patch interior; 1.0 means no visible step. Noise sigma ratio compares grain on the smooth part of the patch with the arm's. None of these score the segmentation: Dice and IoU score the mask, not the composite.
+The first three columns are measured on the 1400px image the pipeline writes; the last four on the photograph's own pixels, which is where a composite is actually judged. At 1:1 both look worse, and that is the honest reading: at display size a missing weave and a soft seam average away. Seam dE00 is the colour step across the dressing's edge, so a large value is expected and correct: a plaster is a different material from skin, and a value near zero would mean the patch had been tinted to skin. Boundary gradient ratio compares the edge's gradient with the patch interior; 1.0 means no visible step. Noise sigma ratio compares grain on the smooth part of the patch with the arm's. None of these score the segmentation: Dice and IoU score the mask, not the composite.
 
 | sample                | dE00 seam | gradient ratio | noise ratio | dE00 seam @1:1 | gradient ratio @1:1 | noise ratio @1:1 | native scale |
 |-----------------------|-----------|----------------|-------------|----------------|---------------------|------------------|--------------|
-| forearm_abrasion      | 2.89      | 1.92           | 1.39        | 3.07           | 1.74                | 1.40             | 1.71x        |
-| forearm_abrasion_day2 | 6.17      | 2.35           | 1.53        | 6.59           | 2.15                | 1.64             | 1.71x        |
-| forearm_laceration    | 0.84      | 1.81           | 1.78        | 0.11           | 1.53                | 1.81             | 1.37x        |
-| forearm_scratch       | 0.35      | 1.92           | 1.37        | 0.49           | 1.42                | 1.29             | 1.37x        |
+| forearm_abrasion      | 6.73      | 2.07           | 1.34        | 7.70           | 2.17                | 1.16             | 2.44x        |
+| forearm_abrasion_day2 | 10.84     | 2.49           | 1.39        | 11.32          | 2.92                | 1.13             | 2.44x        |
+| forearm_laceration    | 8.39      | 1.59           | 1.69        | 7.28           | 1.75                | 1.60             | 1.37x        |
+| forearm_scratch       | 2.96      | 1.65           | 1.42        | 3.28           | 1.49                | 1.29             | 1.37x        |

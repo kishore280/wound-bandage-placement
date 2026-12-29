@@ -1,0 +1,34 @@
+{
+  "sample": "10_foot_dark_eschar",
+  "source": "samples/licensed/10_foot_dark_eschar.jpg",
+  "detector": "color",
+  "image_size": [
+    331,
+    331
+  ],
+  "wound_center": [
+    189.1,
+    156.4
+  ],
+  "wound_length_px": 121.5,
+  "wound_width_px": 80.6,
+  "wound_angle_deg": 105.4,
+  "bandage_length_px": 216.6,
+  "bandage_width_px": 95.1,
+  "bandage_angle_deg": 105.4,
+  "metrics": {
+    "wound_px": 8046,
+    "exposed_px": 0,
+    "over_px": 10159,
+    "covered_px": 8046,
+    "exposed_fraction": 0.0,
+    "over_fraction": 1.262614963957246,
+    "coverage_index": 1.262614963957246
+  },
+  "realism": {
+    "seam_delta_e00": 0.7098056222313263,
+    "boundary_gradient_ratio": 1.32729172706604,
+    "noise_sigma_ratio": 1.2476111224064637
+  },
+  "warnings": []
+}

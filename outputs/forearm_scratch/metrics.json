@@ -1,6 +1,6 @@
 {
   "sample": "forearm_scratch",
-  "source": "/workspace/wbp/samples/forearm_scratch.jpg",
+  "source": "samples/forearm_scratch.jpg",
   "detector": "color",
   "image_size": [
     1400,
@@ -17,18 +17,27 @@
   "bandage_width_px": 148.8,
   "bandage_angle_deg": 105.4,
   "metrics": {
-    "wound_px": 16422,
+    "wound_px": 16420,
     "exposed_px": 0,
-    "over_px": 36976,
-    "covered_px": 16422,
+    "over_px": 36959,
+    "covered_px": 16420,
     "exposed_fraction": 0.0,
-    "over_fraction": 2.2516136889538423,
-    "coverage_index": 2.2516136889538423
+    "over_fraction": 2.2508526187576128,
+    "coverage_index": 2.2508526187576128
   },
   "realism": {
-    "seam_delta_e00": 0.3543292905148528,
-    "boundary_gradient_ratio": 1.9246245622634888,
-    "noise_sigma_ratio": 1.3696089360483241
+    "seam_delta_e00": 2.9615665229551507,
+    "boundary_gradient_ratio": 1.6539145708084106,
+    "noise_sigma_ratio": 1.4168198713276012
   },
-  "warnings": []
+  "warnings": [],
+  "realism_native": {
+    "seam_delta_e00": 3.2817109204675976,
+    "boundary_gradient_ratio": 1.4893745183944702,
+    "noise_sigma_ratio": 1.2901331892411956
+  },
+  "native_size": [
+    1920,
+    1440
+  ]
 }

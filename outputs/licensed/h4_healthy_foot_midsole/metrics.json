@@ -1,0 +1,40 @@
+{
+  "sample": "h4_healthy_foot_midsole",
+  "source": "samples/licensed/h4_healthy_foot_midsole.jpg",
+  "detector": "color",
+  "image_size": [
+    331,
+    331
+  ],
+  "wound_center": [
+    250.9,
+    113.7
+  ],
+  "wound_length_px": 72.4,
+  "wound_width_px": 41.4,
+  "wound_angle_deg": 110.8,
+  "bandage_length_px": 56.3,
+  "bandage_width_px": 25.8,
+  "bandage_angle_deg": 110.8,
+  "metrics": {
+    "wound_px": 1770,
+    "exposed_px": 656,
+    "over_px": 226,
+    "covered_px": 1114,
+    "exposed_fraction": 0.3706214689265537,
+    "over_fraction": 0.12768361581920903,
+    "coverage_index": 1.23954802259887
+  },
+  "realism": {
+    "seam_delta_e00": 18.076552513499713,
+    "boundary_gradient_ratio": 1.5584038496017456,
+    "noise_sigma_ratio": 1.0870890445662462
+  },
+  "warnings": [
+    "band-aid shrunk to stay on the arm (only 45% of it was on skin)",
+    "band-aid shrunk to stay on the arm (only 49% of it was on skin)",
+    "band-aid shrunk to stay on the arm (only 52% of it was on skin)",
+    "band-aid shrunk to stay on the arm (only 56% of it was on skin)",
+    "band-aid shrunk to stay on the arm (only 59% of it was on skin)"
+  ]
+}

@@ -1,36 +1,43 @@
 {
   "sample": "forearm_laceration",
-  "source": "/workspace/wbp/samples/forearm_laceration.jpg",
+  "source": "samples/forearm_laceration.jpg",
   "detector": "color",
   "image_size": [
     1400,
     1400
   ],
   "wound_center": [
-    570.0,
-    406.2
+    562.1,
+    408.3
   ],
-  "wound_length_px": 464.7,
-  "wound_width_px": 219.1,
-  "wound_angle_deg": 136.4,
-  "bandage_length_px": 862.4,
-  "bandage_width_px": 231.0,
-  "bandage_angle_deg": 136.4,
+  "wound_length_px": 442.1,
+  "wound_width_px": 219.5,
+  "wound_angle_deg": 121.6,
+  "bandage_length_px": 972.6,
+  "bandage_width_px": 274.4,
+  "bandage_angle_deg": 121.6,
   "metrics": {
-    "wound_px": 65306,
-    "exposed_px": 1715,
-    "over_px": 116755,
-    "covered_px": 63591,
-    "exposed_fraction": 0.026260986739350137,
-    "over_fraction": 1.787814289651793,
-    "coverage_index": 1.8665972498698435
+    "wound_px": 66991,
+    "exposed_px": 2001,
+    "over_px": 175705,
+    "covered_px": 64990,
+    "exposed_fraction": 0.029869683987401294,
+    "over_fraction": 2.6228150050006716,
+    "coverage_index": 2.7124240569628757
   },
   "realism": {
-    "seam_delta_e00": 0.8434209325376938,
-    "boundary_gradient_ratio": 1.8066000938415527,
-    "noise_sigma_ratio": 1.7784491043769555
+    "seam_delta_e00": 8.38990196700612,
+    "boundary_gradient_ratio": 1.5941494703292847,
+    "noise_sigma_ratio": 1.6856783816437315
   },
-  "warnings": [
-    "band-aid shrunk to stay on the arm (only 92% of it was on skin)"
+  "warnings": [],
+  "realism_native": {
+    "seam_delta_e00": 7.282687715570761,
+    "boundary_gradient_ratio": 1.7495803833007812,
+    "noise_sigma_ratio": 1.5981103613885315
+  },
+  "native_size": [
+    1920,
+    1920
   ]
 }

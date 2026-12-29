@@ -10,7 +10,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Sequence
 
@@ -53,6 +53,31 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_shared_flags(demo)
 
+    licensed = subparsers.add_parser(
+        "licensed",
+        help="run a folder of openly licensed wound photos and tabulate the failures",
+    )
+    licensed.add_argument("--samples", default="samples/licensed", help="folder of photos")
+    licensed.add_argument("--masks", default="samples/licensed/masks", help="reference masks")
+    licensed.add_argument("--out", default="outputs/licensed", help="output directory")
+    licensed.add_argument("--report", default="outputs/licensed_report.md")
+    licensed.add_argument(
+        "--extra-samples",
+        default=None,
+        help="a second folder to evaluate without writing any image out (for a set "
+        "whose licence does not allow redistributing the pixels)",
+    )
+    licensed.add_argument(
+        "--sweep-folder",
+        action="append",
+        default=None,
+        help="folder to sample at random for a detection rate (detection only); "
+        "repeat for a second folder",
+    )
+    licensed.add_argument("--sweep-count", type=int, default=0)
+    licensed.add_argument("--sweep-seed", type=int, default=0)
+    _add_shared_flags(licensed)
+
     synthetic = subparsers.add_parser(
         "synthetic", help="write a drawn arm photo with a known wound mask"
     )
@@ -84,7 +109,10 @@ def _add_shared_flags(parser: argparse.ArgumentParser) -> None:
 
 def settings_from_args(args: argparse.Namespace) -> Settings:
     """Apply the command line on top of the defaults."""
-    base = Settings(output_long_side=args.output_long_side)
+    # The 1:1 pass is on by default: a composite is judged at 100%, and the
+    # display-scale numbers alone are what let earlier rounds pass while the image
+    # failed.
+    base = Settings(output_long_side=args.output_long_side, native_metrics=True)
     return base.with_overrides(
         detection=replace(
             base.detection,
@@ -293,15 +321,40 @@ def command_demo(args: argparse.Namespace) -> int:
         return 0
 
     placement_table, accuracy_table = _variance_tables(samples, settings, out_dir)
+    def _native(summary: dict, key: str) -> str:
+        native = summary.get("realism_native")
+        if not native:
+            return "n/a"
+        return f"{native[key]:.2f}"
+
+    def _scale(summary: dict) -> str:
+        native_size = summary.get("native_size")
+        if not native_size:
+            return "n/a"
+        return f"{native_size[0] / summary['image_size'][0]:.2f}x"
+
     realism_table = Table(
-        title="Composite realism, baseline run",
-        headers=("sample", "seam dE00", "boundary gradient ratio", "noise sigma ratio"),
+        title="Composite realism: display scale and 1:1",
+        headers=(
+            "sample",
+            "dE00 seam",
+            "gradient ratio",
+            "noise ratio",
+            "dE00 seam @1:1",
+            "gradient ratio @1:1",
+            "noise ratio @1:1",
+            "native scale",
+        ),
         rows=tuple(
             (
                 str(summary["sample"]),
                 f"{summary['realism']['seam_delta_e00']:.2f}",
                 f"{summary['realism']['boundary_gradient_ratio']:.2f}",
                 f"{summary['realism']['noise_sigma_ratio']:.2f}",
+                _native(summary, "seam_delta_e00"),
+                _native(summary, "boundary_gradient_ratio"),
+                _native(summary, "noise_sigma_ratio"),
+                _scale(summary),
             )
             for summary in summaries
         ),
@@ -336,6 +389,49 @@ def command_demo(args: argparse.Namespace) -> int:
     return 0
 
 
+def command_licensed(args: argparse.Namespace) -> int:
+    from .licensed import evaluate_folder, sweep, write_licensed_report
+
+    settings = settings_from_args(args)
+    folder = Path(args.samples)
+    if not folder.is_dir():
+        raise BandageError(f"samples folder not found: {folder}")
+    masks = Path(args.masks) if args.masks else None
+    results = evaluate_folder(folder, settings, Path(args.out), masks)
+    if args.extra_samples:
+        extra = Path(args.extra_samples)
+        if extra.is_dir():
+            # No out_dir: nothing from this folder may be written into the repo.
+            results += evaluate_folder(extra, settings, None, None)
+    sweeps = []
+    for folder_name in args.sweep_folder or []:
+        if args.sweep_count > 0:
+            sweeps.append(
+                sweep(Path(folder_name), settings, args.sweep_count, args.sweep_seed)
+            )
+    report = write_licensed_report(results, Path(args.report), sweeps)
+    hits = sum(1 for r in results if r.verdict == "hit")
+    print(f"{hits}/{len(results)} placed cleanly; report: {report}")
+    for result in results:
+        print(
+            f"  {result.name}: detected={'yes' if result.detected else 'no'} "
+            f"placed={'yes' if result.placed else 'no'} {result.verdict}"
+            + (f" [{result.gate}]" if result.gate else "")
+        )
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "results": [asdict(r) for r in results],
+                    "sweeps": sweeps,
+                    "report": str(report),
+                },
+                indent=2,
+            )
+        )
+    return 0
+
+
 def command_synthetic(args: argparse.Namespace) -> int:
     image, mask = render_arm_photo(seed=args.seed)
     target = save_image(args.out, image)
@@ -350,6 +446,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     handlers = {
         "place": command_place,
         "demo": command_demo,
+        "licensed": command_licensed,
         "synthetic": command_synthetic,
     }
     try:

@@ -68,6 +68,15 @@ def run_placement(image: np.ndarray, settings: Settings) -> PlacementResult:
     )
     placement = fit_inside(placement, image.shape, settings.placement.margin_px)
     warnings: list[str] = []
+    # The millimetre sizing reads the limb's width as 80 mm. When the limb fills
+    # the frame, that says the photograph is about 80 mm across, which is only
+    # true of a full-frame arm photo and not of a close crop.
+    if float((detection.limb_mask > 0).mean()) >= 0.95:
+        warnings.append(
+            "the limb fills the frame, so the 80 mm sizing assumption makes the "
+            "dressing large: this photo is probably a close crop rather than a "
+            "whole limb"
+        )
 
     # A dressing wider than the limb hangs off its edge. Shrink until nearly all of
     # it is on skin, which is what a person applying it would do.

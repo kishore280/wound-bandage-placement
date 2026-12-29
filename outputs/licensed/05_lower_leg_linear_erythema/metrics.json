@@ -1,0 +1,34 @@
+{
+  "sample": "05_lower_leg_linear_erythema",
+  "source": "samples/licensed/05_lower_leg_linear_erythema.jpg",
+  "detector": "color",
+  "image_size": [
+    331,
+    331
+  ],
+  "wound_center": [
+    199.0,
+    116.0
+  ],
+  "wound_length_px": 32.6,
+  "wound_width_px": 20.9,
+  "wound_angle_deg": 118.3,
+  "bandage_length_px": 71.8,
+  "bandage_width_px": 26.1,
+  "bandage_angle_deg": 118.3,
+  "metrics": {
+    "wound_px": 506,
+    "exposed_px": 0,
+    "over_px": 1255,
+    "covered_px": 506,
+    "exposed_fraction": 0.0,
+    "over_fraction": 2.4802371541501977,
+    "coverage_index": 2.4802371541501977
+  },
+  "realism": {
+    "seam_delta_e00": 4.095304275423235,
+    "boundary_gradient_ratio": 1.4745234251022339,
+    "noise_sigma_ratio": 1.2074593029764813
+  },
+  "warnings": []
+}
