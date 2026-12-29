@@ -1,0 +1,46 @@
+{
+  "sample": "forearm_scratch",
+  "source": "/tmp/demoB/forearm_scratch.jpg",
+  "detector": "onnx:woundtrace",
+  "image_size": [
+    1400,
+    1050
+  ],
+  "wound_center": [
+    441.3,
+    541.8
+  ],
+  "wound_length_px": 587.9,
+  "wound_width_px": 299.0,
+  "wound_angle_deg": 95.3,
+  "bandage_length_px": 745.1,
+  "bandage_width_px": 273.4,
+  "bandage_angle_deg": 95.3,
+  "metrics": {
+    "wound_px": 97694,
+    "exposed_px": 3321,
+    "over_px": 85889,
+    "covered_px": 94373,
+    "exposed_fraction": 0.03399389931827953,
+    "over_fraction": 0.8791635105533605,
+    "coverage_index": 0.9811452085081991
+  },
+  "realism": {
+    "seam_delta_e00": 2.876159418201148,
+    "boundary_gradient_ratio": 1.6025935411453247,
+    "noise_sigma_ratio": 1.7340001442613542
+  },
+  "warnings": [
+    "band-aid shrunk to stay on the arm (only 87% of it was on skin)",
+    "band-aid shrunk to stay on the arm (only 92% of it was on skin)"
+  ],
+  "realism_native": {
+    "seam_delta_e00": 3.3021876718105334,
+    "boundary_gradient_ratio": 1.3912949562072754,
+    "noise_sigma_ratio": 1.5752208324460186
+  },
+  "native_size": [
+    1920,
+    1440
+  ]
+}

@@ -131,14 +131,10 @@ lesion, which is the sizing limit described under Limits, not a mask error.
 
 ## How it works
 
-**Detect.** The frame is run through the segmentation model twice: once whole and
-once in four overlapping half-frame crops, combined by maximum. The second pass
-exists because the model works at 320x320 and was trained on clinical photographs
-of that size, while a phone photo of an arm is 4000px, so a 1 cm wound lands on
-two or three pixels in a single whole-frame pass. A photograph already at the
-model's own scale skips the fine pass, because upsampling invents detail rather
-than recovering it. The mask is the model's output thresholded at 0.5, with its
-largest connected region kept and holes filled.
+**Detect.** One pass, letterboxed to 512, thresholded at 0.5. The previous model
+(`--detector onnx`) needed a coarse-to-fine pair of passes because it works at
+320x320 and a phone photo puts a 1 cm wound on two or three pixels; WoundTrace was
+trained at 512 on smartphone photographs and does not.
 
 **Assert.** The mask has to be a plausible single wound inside the frame, and if it
 is not, the run stops with the reason instead of placing something approximate: an
@@ -233,10 +229,11 @@ the classical detector was built for, and the pretrained model has never seen a
 cartoon arm, so it correctly reports nothing on one and has nothing to score.
 
 The tables and the variant grids in `outputs/report.md` come from this code and
-the default detector. They were produced one sample per process, at the demo's
-1400px working long side, because running all the samples inside one process
-exceeded this machine's 2 GB memory ceiling; `bandage demo` over the whole folder
-produces the same tables in a single run on a machine with more headroom.
+the default detector, at the demo's 1400px working long side. On this machine the
+folder is run in two halves, because all four samples in one process exceed the
+2 GB ceiling; the tables are what one run would produce. With the shipped detector
+`samples/forearm_laceration.jpg` is refused with an empty mask, and the demo
+reports it, so its row is absent rather than stale.
 
 **Composite realism, at display scale and at 1:1.** Dice and IoU score the mask,
 not the composite, so this table measures the finished image instead: the colour
