@@ -261,6 +261,32 @@ millimetre ruler. It still reads only about 30% of that frame as skin, so on ver
 dark skin the ruler is unreliable and the pipeline says so, but it can no longer
 turn healthy skin into a wound.
 
+## Ordinary photographs, and where this model stops
+
+`samples/web/` holds 27 casual photographs from the open web (Pexels License and
+Wikimedia Commons, per-file URL and licence in `samples/web/SOURCES.md`), kept
+apart from the clinical set. `outputs/web_report.md` has the full table. The short
+version:
+
+- of 11 photographs with a visible wound, 5 got a dressing on the wound, 2 got one
+  on the wrong region, and 4 were refused;
+- 6 clean arms and hands: all refused, no false positives;
+- 5 arms with a dressing already on, and 5 more where the wound was covered while
+  being dressed: all refused, which is the right answer.
+
+The four misses are not a resolution problem, and that was measured rather than
+assumed. Finer tiling (whole frame, 2x2 and 3x3 overlapping grids, combined by max)
+moves none of them: they peak at 0.05-0.20 probability at every level. Feeding the
+model a native-resolution crop centred on the wound, the most favourable input
+possible, returns the same 0.05-0.20. The model was trained on ulcer-type wound
+beds and does not recognise a casual abrasion or a drop of blood at any scale.
+
+What would fix it is a different model, not a different threshold: a promptable
+general segmenter (GroundingDINO for a box, then SAM 2 or MedSAM for the boundary),
+a detector trained on casual injury photographs, or asking the user to tap the
+wound and using the model only for its boundary. For an assignment about placing a
+band-aid, the tap is a fair input and it removes the whole failure mode.
+
 ### What kind of photo it needs
 
 - The wound has to be an open wound of the kind the model was trained on: ulcers,
