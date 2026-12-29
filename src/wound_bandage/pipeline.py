@@ -94,6 +94,14 @@ def run_placement(
                 f"band-aid shrunk to stay on the arm (only {on_skin:.0%} of it was on skin)"
             )
 
+        if on_skin < 0.35:
+            from .errors import NoSkinFoundError
+
+            raise NoSkinFoundError(
+                f"the detected region sits mostly off skin ({on_skin:.0%} skin overlap); "
+                "refusing to place a band-aid on background or shadow"
+            )
+
     light = estimate_light_direction(image.astype(np.float32) / 255.0, wound_mask)
     depth: np.ndarray | None = None
     try:

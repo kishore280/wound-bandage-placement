@@ -683,6 +683,7 @@ def composite(
     ring_width = max(4, int(0.12 * placement.length))
     ring = ring_mask(footprint, ring_width, wound_mask)
     fg_mask_clip: np.ndarray | None = None
+    should_clip = is_wrap
     if depth is not None:
         from .depth import depth_foreground_mask
 
@@ -694,7 +695,14 @@ def composite(
         fg_ring = ring & fg_bin
         if int(fg_ring.sum()) >= 64:
             ring = fg_ring
-        if is_wrap:
+        # Clever overhang check: on broad limbs (knees, forearms, palms),
+        # bg_overhang is 0-12%, so rounded corners stay untouched. On fingertips
+        # sticking out into background space (e.g. cut_finger.jpg, 55.5%), trim
+        # smoothly to the foreground silhouette so the bandage never floats.
+        fp_bin = footprint > 0
+        bg_overhang = float((fp_bin & (fg_raw < 0.25)).sum()) / max(int(fp_bin.sum()), 1)
+        should_clip = is_wrap or (bg_overhang >= 0.22)
+        if should_clip:
             # Depth Anything V2's smooth silhouette ramp sits a few pixels inside
             # the true RGB limb edge. Within a narrow band just outside `fg_bin`,
             # extend the clip mask onto pixels whose colour is closer to the
@@ -837,10 +845,10 @@ def composite(
         rim_hi = cv2.GaussianBlur(rim * lit_dot, (0, 0), 0.7)
         patch = np.clip(patch * (1.0 + 0.06 * rim_hi)[..., None], 0.0, 1.0)
 
-    # Only clip to the foreground limb silhouette on narrow-limb wraps (`is_wrap`).
-    # Broad limbs (knees, forearms, palms) keep their full rounded bandage corners
-    # instead of being diagonally sliced by depth dropoffs or skin masks.
-    if is_wrap and fg_mask_clip is not None:
+    # Only clip to the foreground limb silhouette on narrow-limb wraps (`is_wrap`)
+    # or when a large fraction of the bandage would float in background space.
+    # Broad limbs (knees, forearms, palms) keep their full rounded bandage corners.
+    if should_clip and fg_mask_clip is not None:
         alpha = alpha * fg_mask_clip
         footprint = (alpha > 0.25).astype(np.uint8) * 255
     elif is_wrap and limb_mask is not None and limb_mask.any():
@@ -856,13 +864,13 @@ def composite(
 
     # True light wrap: bleed the actual blurred surrounding skin colour softly
     # 2-4px inward over the bandage rim so bright light wraps around the border.
-    # On narrow wraps, gate by fg_mask_clip so a bright white towel doesn't halo.
+    # When clipping to a silhouette, gate by fg_mask_clip so bright background doesn't halo.
     if footprint.any() and ring.sum() >= 32:
         wrap_src = cv2.GaussianBlur(plate, (0, 0), 3.5)
         eroded_lw = cv2.erode(footprint, np.ones((7, 7), np.uint8), iterations=1)
         inner_band = ((footprint > 0) & (eroded_lw == 0)).astype(np.float32)
         inner_w = cv2.GaussianBlur(inner_band, (0, 0), 1.6) * (footprint > 0).astype(np.float32)
-        if is_wrap and fg_mask_clip is not None:
+        if should_clip and fg_mask_clip is not None:
             inner_w = inner_w * fg_mask_clip
         lw_alpha = np.clip(0.14 * inner_w, 0.0, 0.16)[..., None]
         patch = np.clip(patch * (1.0 - lw_alpha) + wrap_src * lw_alpha, 0.0, 1.0)
@@ -892,7 +900,7 @@ def composite(
             alpha = alpha * (1.0 - 0.55 * hair_soft)
 
     shadow = build_shadow(plate, footprint, placement, config, lift=warped_lift, light=light)
-    if is_wrap and fg_mask_clip is not None:
+    if should_clip and fg_mask_clip is not None:
         # Shadows fall on the skin, never onto empty air/background behind a limb.
         shadow = shadow * fg_mask_clip
     if is_wrap:
