@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CompareSlider } from "./components/CompareSlider";
 import type {
   ApproachPayload,
@@ -8,19 +8,24 @@ import type {
 } from "./types";
 
 type NavTab = "studio" | "approach" | "report";
-type ViewTab = "compare" | "result" | "mask" | "depth" | "crop" | "variants";
+type ViewTab = "compare" | "quad" | "result" | "crop" | "variants";
+type OverlayLayer = "none" | "mask" | "depth";
+type GroupFilter = "all" | SampleItem["group"];
 
-const GROUP_LABELS: Record<SampleItem["group"], string> = {
-  arms: "Arms (Demo)",
-  real_world: "Real-World Photos",
-  controls: "No-Wound Controls",
+const GROUP_LABELS: Record<GroupFilter, string> = {
+  all: "All",
+  arms: "Arms",
+  real_world: "Real-World",
+  controls: "No-Wound",
 };
 
 export default function App() {
   const [nav, setNav] = useState<NavTab>("studio");
   const [view, setView] = useState<ViewTab>("compare");
+  const [inspectorOpen, setInspectorOpen] = useState(true);
 
   const [samples, setSamples] = useState<SampleItem[]>([]);
+  const [groupFilter, setGroupFilter] = useState<GroupFilter>("all");
   const [selectedSampleId, setSelectedSampleId] = useState<string | null>(null);
   const [uploadedFile, setUploadedFile] = useState<File | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -30,6 +35,9 @@ export default function App() {
   const [seedActive, setSeedActive] = useState(false);
   const [seedNorm, setSeedNorm] = useState<{ xNorm: number; yNorm: number } | null>(null);
 
+  const [overlayLayer, setOverlayLayer] = useState<OverlayLayer>("none");
+  const [overlayOpacity, setOverlayOpacity] = useState(0.5);
+
   const [loading, setLoading] = useState(false);
   const [loadingVariants, setLoadingVariants] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -37,6 +45,9 @@ export default function App() {
 
   const [approach, setApproach] = useState<ApproachPayload | null>(null);
   const [report, setReport] = useState<ReportPayload | null>(null);
+
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
 
   useEffect(() => {
     fetch("/api/samples")
@@ -46,7 +57,13 @@ export default function App() {
         setSamples(list);
         if (list.length > 0) {
           setSelectedSampleId(list[0].id);
-          void runPlacement({ sampleId: list[0].id, file: null, style: "photo", rotation: 0, includeVariants: false });
+          void runPlacement({
+            sampleId: list[0].id,
+            file: null,
+            style: "photo",
+            rotation: 0,
+            includeVariants: false,
+          });
         }
       })
       .catch(() => setErrorMsg("Could not reach backend API on /api/samples."));
@@ -97,6 +114,7 @@ export default function App() {
       setResult(data);
       if (data.refused) {
         setView("compare");
+        setOverlayLayer("none");
       } else if (opts.includeVariants && data.variants && data.variants.length > 0) {
         setView("variants");
       } else if (view === "variants") {
@@ -152,12 +170,64 @@ export default function App() {
     });
   }
 
-  const groupedSamples: Record<SampleItem["group"], SampleItem[]> = {
-    arms: [],
-    real_world: [],
-    controls: [],
-  };
-  for (const s of samples) groupedSamples[s.group].push(s);
+  const filteredSamples = useMemo(
+    () => (groupFilter === "all" ? samples : samples.filter((s) => s.group === groupFilter)),
+    [samples, groupFilter]
+  );
+
+  const cliSnippet = useMemo(() => {
+    const imgArg = uploadedFile
+      ? `path/to/${uploadedFile.name}`
+      : selectedSampleId
+        ? `samples/${selectedSampleId}`
+        : "samples/forearm_abrasion.jpg";
+    const parts = [`bandage place --image ${imgArg} --out outputs`];
+    if (rotationOffset !== 0) parts.push(`--rotation-offset ${rotationOffset}`);
+    if (seedNorm && result?.width && result?.height) {
+      parts.push(
+        `--point ${Math.round(seedNorm.xNorm * result.width)},${Math.round(seedNorm.yNorm * result.height)}`
+      );
+    }
+    return parts.join(" ");
+  }, [uploadedFile, selectedSampleId, rotationOffset, seedNorm, result]);
+
+  const jsonSnippet = useMemo(() => {
+    if (!result) return "{}";
+    if (result.refused) {
+      return JSON.stringify(
+        { refused: true, error_type: result.error_type, reason: result.reason },
+        null,
+        2
+      );
+    }
+    return JSON.stringify(
+      {
+        mode: result.mode,
+        detector: result.detector,
+        placement: result.placement,
+        metrics: result.metrics,
+        total_ms: result.total_ms,
+        warnings: result.warnings,
+      },
+      null,
+      2
+    );
+  }, [result]);
+
+  function copyText(text: string, key: string) {
+    void navigator.clipboard?.writeText(text);
+    setCopiedKey(key);
+    window.setTimeout(() => setCopiedKey(null), 1500);
+  }
+
+  const activeOverlaySrc =
+    !result || result.refused || !result.images
+      ? null
+      : overlayLayer === "mask"
+        ? result.images.mask
+        : overlayLayer === "depth"
+          ? result.images.depth
+          : null;
 
   return (
     <div className="app-shell">
@@ -212,179 +282,54 @@ export default function App() {
             </button>
           ))}
         </nav>
+
+        <div className="topbar-actions">
+          {nav === "studio" && (
+            <>
+              <button
+                type="button"
+                className="ghost-btn"
+                onClick={() => dialogRef.current?.showModal()}
+                disabled={!result}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path
+                    d="M8 9l-3 3 3 3m8-6l3 3-3 3M14 5l-4 14"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+                CLI / JSON
+              </button>
+              <button
+                type="button"
+                className="ghost-btn"
+                aria-expanded={inspectorOpen}
+                onClick={() => setInspectorOpen((prev) => !prev)}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <rect x="3" y="4" width="18" height="16" rx="2" stroke="currentColor" strokeWidth="1.8" />
+                  <path d="M15 4v16" stroke="currentColor" strokeWidth="1.8" />
+                </svg>
+                {inspectorOpen ? "Hide Inspector" : "Inspector"}
+              </button>
+            </>
+          )}
+        </div>
       </header>
 
       {nav === "studio" && (
-        <main className="workspace">
-          <aside className="sidebar">
-            <section className="panel">
-              <h2 className="panel-heading">Input Photo</h2>
-              <div
-                className={`dropzone ${dragging ? "dragging" : ""}`}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setDragging(true);
-                }}
-                onDragLeave={() => setDragging(false)}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setDragging(false);
-                  const f = e.dataTransfer.files?.[0] ?? null;
-                  handleFile(f);
-                }}
-              >
-                <input
-                  type="file"
-                  accept="image/*"
-                  aria-label="Upload wound photo"
-                  onChange={(e) => handleFile(e.target.files?.[0] ?? null)}
-                />
-                <div className="dropzone-icon" aria-hidden="true">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-                    <path
-                      d="M12 16V4m0 0l-4 4m4-4l4 4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                </div>
-                <div className="dropzone-title">
-                  {uploadedFile ? uploadedFile.name : "Upload or drop a photo"}
-                </div>
-                <div className="dropzone-hint">JPG, PNG, or WEBP · Runs locally on CPU</div>
-              </div>
-            </section>
-
-            <section className="panel">
-              <h2 className="panel-heading">Controls</h2>
-              <div className="control-row">
-                <div className="control-label">Dressing Style</div>
-                <div className="segmented" role="group" aria-label="Dressing style">
-                  <button
-                    type="button"
-                    className={`seg-btn ${style === "photo" ? "active" : ""}`}
-                    onClick={() => setStyle("photo")}
-                  >
-                    Fabric Photo
-                  </button>
-                  <button
-                    type="button"
-                    className={`seg-btn ${style === "procedural" ? "active" : ""}`}
-                    onClick={() => setStyle("procedural")}
-                  >
-                    Procedural
-                  </button>
-                </div>
-              </div>
-
-              <div className="control-row">
-                <label htmlFor="rot-slider" className="control-label">
-                  <span>Rotation Offset</span>
-                  <span className="mono">{rotationOffset > 0 ? `+${rotationOffset}°` : `${rotationOffset}°`}</span>
-                </label>
-                <input
-                  id="rot-slider"
-                  type="range"
-                  min={-45}
-                  max={45}
-                  step={1}
-                  value={rotationOffset}
-                  onChange={(e) => setRotationOffset(Number(e.target.value))}
-                  className="range-input"
-                />
-              </div>
-
-              <div className="control-row">
-                <button
-                  type="button"
-                  className={`toggle-btn ${seedActive ? "active" : ""}`}
-                  onClick={() => {
-                    setSeedActive((prev) => !prev);
-                    setView("compare");
-                  }}
-                >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                    <circle cx="12" cy="12" r="7" stroke="currentColor" strokeWidth="1.8" />
-                    <path d="M12 2v4m0 12v4M2 12h4m12 0h4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-                  </svg>
-                  {seedActive ? "Tap wound on image…" : "Seed Tap Fallback"}
-                </button>
-              </div>
-
-              <div className="btn-row">
-                <button
-                  type="button"
-                  className="btn-primary"
-                  disabled={loading || loadingVariants || (!selectedSampleId && !uploadedFile)}
-                  onClick={() =>
-                    void runPlacement({
-                      sampleId: selectedSampleId,
-                      file: uploadedFile,
-                      style,
-                      rotation: rotationOffset,
-                      includeVariants: false,
-                      seed: seedNorm,
-                    })
-                  }
-                >
-                  {loading ? "Processing…" : "Run Placement"}
-                </button>
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  disabled={loading || loadingVariants || (!selectedSampleId && !uploadedFile)}
-                  onClick={() =>
-                    void runPlacement({
-                      sampleId: selectedSampleId,
-                      file: uploadedFile,
-                      style,
-                      rotation: rotationOffset,
-                      includeVariants: true,
-                      seed: seedNorm,
-                    })
-                  }
-                >
-                  {loadingVariants ? "Generating 9 Variants…" : "Generate Variance Grid"}
-                </button>
-              </div>
-            </section>
-
-            <section className="panel">
-              <h2 className="panel-heading">Sample Photos</h2>
-              {(["arms", "real_world", "controls"] as Array<SampleItem["group"]>).map((grp) =>
-                groupedSamples[grp].length ? (
-                  <div className="sample-group" key={grp}>
-                    <div className="sample-group-label">{GROUP_LABELS[grp]}</div>
-                    <div className="sample-list">
-                      {groupedSamples[grp].map((s) => (
-                        <button
-                          key={s.id}
-                          type="button"
-                          className={`sample-btn ${selectedSampleId === s.id && !uploadedFile ? "active" : ""}`}
-                          onClick={() => handleSelectSample(s)}
-                        >
-                          <img src={s.url} alt="" className="sample-thumb" loading="lazy" />
-                          <span>{s.label}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ) : null
-              )}
-            </section>
-          </aside>
-
+        <main className={`canvas-workspace ${inspectorOpen ? "with-inspector" : "full-canvas"}`}>
           <section className="stage-col">
             <div className="stage-toolbar">
               <div className="view-tabs" role="tablist" aria-label="Output view">
                 {(
                   [
                     ["compare", "Compare"],
+                    ["quad", "2×2 Quad"],
                     ["result", "Result"],
-                    ["mask", "Wound Mask"],
-                    ["depth", "Depth Map"],
                     ["crop", "1:1 Crop"],
                     ["variants", "Variants"],
                   ] as Array<[ViewTab, string]>
@@ -396,7 +341,6 @@ export default function App() {
                     aria-selected={view === id}
                     disabled={
                       (result?.refused && id !== "compare") ||
-                      (id === "depth" && !result?.images?.depth) ||
                       (id === "variants" && (!result?.variants || result.variants.length === 0))
                     }
                     className="view-tab"
@@ -406,6 +350,35 @@ export default function App() {
                   </button>
                 ))}
               </div>
+
+              {!result?.refused && (view === "compare" || view === "result") && (
+                <div className="overlay-bar" aria-label="Overlay layers">
+                  <span className="overlay-label">Overlay</span>
+                  {(["none", "mask", "depth"] as OverlayLayer[]).map((layer) => (
+                    <button
+                      key={layer}
+                      type="button"
+                      disabled={layer === "depth" && !result?.images?.depth}
+                      className={`chip-btn ${overlayLayer === layer ? "active" : ""}`}
+                      onClick={() => setOverlayLayer(layer)}
+                    >
+                      {layer === "none" ? "Off" : layer === "mask" ? "Mask" : "Depth"}
+                    </button>
+                  ))}
+                  {overlayLayer !== "none" && (
+                    <input
+                      type="range"
+                      min={0.1}
+                      max={1}
+                      step={0.05}
+                      value={overlayOpacity}
+                      aria-label="Overlay opacity"
+                      onChange={(e) => setOverlayOpacity(Number(e.target.value))}
+                      className="range-input overlay-range"
+                    />
+                  )}
+                </div>
+              )}
 
               <div className="stage-actions">
                 {result && (
@@ -432,7 +405,7 @@ export default function App() {
                         strokeLinejoin="round"
                       />
                     </svg>
-                    Download PNG
+                    PNG
                   </a>
                 )}
               </div>
@@ -485,16 +458,47 @@ export default function App() {
                       onSeedClick={handleSeedClick}
                       seedActive={seedActive}
                       seedPoint={seedNorm}
+                      overlaySrc={activeOverlaySrc}
+                      overlayOpacity={overlayOpacity}
                     />
                   )}
+                  {view === "quad" && (
+                    <div className="quad-grid">
+                      <figure className="quad-cell">
+                        <img src={result.images.original} alt="Original photo" />
+                        <figcaption>Original</figcaption>
+                      </figure>
+                      <figure className="quad-cell">
+                        <img src={result.images.mask} alt="Wound mask and footprint" />
+                        <figcaption>Wound Mask</figcaption>
+                      </figure>
+                      <figure className="quad-cell">
+                        {result.images.depth ? (
+                          <img src={result.images.depth} alt="Depth Anything V2 depth map" />
+                        ) : (
+                          <div className="quad-placeholder">Depth unavailable</div>
+                        )}
+                        <figcaption>Depth Map</figcaption>
+                      </figure>
+                      <figure className="quad-cell">
+                        <img src={result.images.result} alt="Placed band-aid result" />
+                        <figcaption>Result ({result.mode})</figcaption>
+                      </figure>
+                    </div>
+                  )}
                   {view === "result" && (
-                    <img src={result.images.result} alt="Band-aid placed result" className="single-img" />
-                  )}
-                  {view === "mask" && (
-                    <img src={result.images.mask} alt="Detected wound mask and placement outline" className="single-img" />
-                  )}
-                  {view === "depth" && result.images.depth && (
-                    <img src={result.images.depth} alt="Depth Anything V2 relative depth map" className="single-img" />
+                    <div className="overlay-single-wrap">
+                      <img src={result.images.result} alt="Band-aid placed result" className="single-img" />
+                      {activeOverlaySrc && (
+                        <img
+                          src={activeOverlaySrc}
+                          alt=""
+                          aria-hidden="true"
+                          className="compare-overlay-layer"
+                          style={{ opacity: overlayOpacity }}
+                        />
+                      )}
+                    </div>
                   )}
                   {view === "crop" && (
                     <img src={result.images.crop} alt="1:1 native detail crop" className="single-img" />
@@ -522,6 +526,40 @@ export default function App() {
               )}
             </div>
 
+            {/* Bottom Sample Filmstrip (Roboflow Playground pattern) */}
+            <section className="panel filmstrip-panel" aria-label="Sample gallery">
+              <div className="filmstrip-header">
+                <h2 className="panel-heading" style={{ margin: 0 }}>
+                  Samples
+                </h2>
+                <div className="filter-chips" role="group" aria-label="Filter samples">
+                  {(["all", "arms", "real_world", "controls"] as GroupFilter[]).map((g) => (
+                    <button
+                      key={g}
+                      type="button"
+                      className={`chip-btn ${groupFilter === g ? "active" : ""}`}
+                      onClick={() => setGroupFilter(g)}
+                    >
+                      {GROUP_LABELS[g]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="filmstrip">
+                {filteredSamples.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    className={`film-card ${selectedSampleId === s.id && !uploadedFile ? "active" : ""}`}
+                    onClick={() => handleSelectSample(s)}
+                  >
+                    <img src={s.url} alt="" loading="lazy" />
+                    <span className="film-label">{s.label}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+
             {result?.steps && result.steps.length > 0 && (
               <section className="panel">
                 <h2 className="panel-heading">
@@ -542,46 +580,190 @@ export default function App() {
                 </div>
               </section>
             )}
+          </section>
 
-            {result && !result.refused && result.metrics && result.placement && (
+          {inspectorOpen && (
+            <aside className="inspector">
               <section className="panel">
-                <h2 className="panel-heading">Placement & Realism Metrics</h2>
-                <div className="metrics-grid">
-                  <div className="metric-card">
-                    <div className="metric-label">Angle</div>
-                    <div className="metric-val">{result.placement.angle_deg}°</div>
+                <h2 className="panel-heading">Input Photo</h2>
+                <div
+                  className={`dropzone ${dragging ? "dragging" : ""}`}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDragging(true);
+                  }}
+                  onDragLeave={() => setDragging(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setDragging(false);
+                    handleFile(e.dataTransfer.files?.[0] ?? null);
+                  }}
+                >
+                  <input
+                    type="file"
+                    accept="image/*"
+                    aria-label="Upload wound photo"
+                    onChange={(e) => handleFile(e.target.files?.[0] ?? null)}
+                  />
+                  <div className="dropzone-icon" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                      <path
+                        d="M12 16V4m0 0l-4 4m4-4l4 4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
                   </div>
-                  <div className="metric-card">
-                    <div className="metric-label">Wound Exposed</div>
-                    <div className="metric-val">{result.metrics.exposed_pct}%</div>
+                  <div className="dropzone-title">
+                    {uploadedFile ? uploadedFile.name : "Upload or drop photo"}
                   </div>
-                  <div className="metric-card">
-                    <div className="metric-label">Seam ΔE00</div>
-                    <div className="metric-val">{result.metrics.seam_delta_e00}</div>
-                  </div>
-                  <div className="metric-card">
-                    <div className="metric-label">Grad Ratio</div>
-                    <div className="metric-val">{result.metrics.boundary_gradient_ratio}</div>
-                  </div>
-                  <div className="metric-card">
-                    <div className="metric-label">Noise Ratio</div>
-                    <div className="metric-val">{result.metrics.noise_sigma_ratio}</div>
-                  </div>
-                  <div className="metric-card">
-                    <div className="metric-label">Coverage Idx</div>
-                    <div className="metric-val">{result.metrics.coverage_index}</div>
+                  <div className="dropzone-hint">JPG, PNG, WEBP · CPU only</div>
+                </div>
+              </section>
+
+              <section className="panel">
+                <h2 className="panel-heading">Controls</h2>
+                <div className="control-row">
+                  <div className="control-label">Dressing Style</div>
+                  <div className="segmented" role="group" aria-label="Dressing style">
+                    <button
+                      type="button"
+                      className={`seg-btn ${style === "photo" ? "active" : ""}`}
+                      onClick={() => setStyle("photo")}
+                    >
+                      Fabric Photo
+                    </button>
+                    <button
+                      type="button"
+                      className={`seg-btn ${style === "procedural" ? "active" : ""}`}
+                      onClick={() => setStyle("procedural")}
+                    >
+                      Procedural
+                    </button>
                   </div>
                 </div>
-                {result.warnings && result.warnings.length > 0 && (
-                  <ul className="warnings-list">
-                    {result.warnings.map((w, i) => (
-                      <li key={i}>{w}</li>
-                    ))}
-                  </ul>
-                )}
+
+                <div className="control-row">
+                  <label htmlFor="rot-slider" className="control-label">
+                    <span>Rotation Offset</span>
+                    <span className="mono">
+                      {rotationOffset > 0 ? `+${rotationOffset}°` : `${rotationOffset}°`}
+                    </span>
+                  </label>
+                  <input
+                    id="rot-slider"
+                    type="range"
+                    min={-45}
+                    max={45}
+                    step={1}
+                    value={rotationOffset}
+                    onChange={(e) => setRotationOffset(Number(e.target.value))}
+                    className="range-input"
+                  />
+                </div>
+
+                <div className="control-row">
+                  <button
+                    type="button"
+                    className={`toggle-btn ${seedActive ? "active" : ""}`}
+                    onClick={() => {
+                      setSeedActive((prev) => !prev);
+                      setView("compare");
+                    }}
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <circle cx="12" cy="12" r="7" stroke="currentColor" strokeWidth="1.8" />
+                      <path
+                        d="M12 2v4m0 12v4M2 12h4m12 0h4"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                    {seedActive ? "Tap wound on image…" : "Seed Tap Fallback"}
+                  </button>
+                </div>
+
+                <div className="btn-row">
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    disabled={loading || loadingVariants || (!selectedSampleId && !uploadedFile)}
+                    onClick={() =>
+                      void runPlacement({
+                        sampleId: selectedSampleId,
+                        file: uploadedFile,
+                        style,
+                        rotation: rotationOffset,
+                        includeVariants: false,
+                        seed: seedNorm,
+                      })
+                    }
+                  >
+                    {loading ? "Processing…" : "Run Placement"}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    disabled={loading || loadingVariants || (!selectedSampleId && !uploadedFile)}
+                    onClick={() =>
+                      void runPlacement({
+                        sampleId: selectedSampleId,
+                        file: uploadedFile,
+                        style,
+                        rotation: rotationOffset,
+                        includeVariants: true,
+                        seed: seedNorm,
+                      })
+                    }
+                  >
+                    {loadingVariants ? "Generating…" : "Generate 9 Variants"}
+                  </button>
+                </div>
               </section>
-            )}
-          </section>
+
+              {result && !result.refused && result.metrics && result.placement && (
+                <section className="panel">
+                  <h2 className="panel-heading">Metrics</h2>
+                  <div className="metrics-grid compact">
+                    <div className="metric-card">
+                      <div className="metric-label">Angle</div>
+                      <div className="metric-val">{result.placement.angle_deg}°</div>
+                    </div>
+                    <div className="metric-card">
+                      <div className="metric-label">Exposed</div>
+                      <div className="metric-val">{result.metrics.exposed_pct}%</div>
+                    </div>
+                    <div className="metric-card">
+                      <div className="metric-label">Seam ΔE00</div>
+                      <div className="metric-val">{result.metrics.seam_delta_e00}</div>
+                    </div>
+                    <div className="metric-card">
+                      <div className="metric-label">Grad Ratio</div>
+                      <div className="metric-val">{result.metrics.boundary_gradient_ratio}</div>
+                    </div>
+                    <div className="metric-card">
+                      <div className="metric-label">Noise Ratio</div>
+                      <div className="metric-val">{result.metrics.noise_sigma_ratio}</div>
+                    </div>
+                    <div className="metric-card">
+                      <div className="metric-label">Coverage</div>
+                      <div className="metric-val">{result.metrics.coverage_index}</div>
+                    </div>
+                  </div>
+                  {result.warnings && result.warnings.length > 0 && (
+                    <ul className="warnings-list">
+                      {result.warnings.map((w, i) => (
+                        <li key={i}>{w}</li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              )}
+            </aside>
+          )}
         </main>
       )}
 
@@ -642,6 +824,34 @@ export default function App() {
           )}
         </main>
       )}
+
+      {/* Roboflow-style CLI / JSON inspection dialog */}
+      <dialog ref={dialogRef} className="snippet-dialog">
+        <div className="dialog-head">
+          <h3>CLI Command & Metrics JSON</h3>
+          <button type="button" className="ghost-btn" onClick={() => dialogRef.current?.close()}>
+            Close
+          </button>
+        </div>
+        <div className="dialog-section">
+          <div className="dialog-subhead">
+            <span>CLI</span>
+            <button type="button" className="chip-btn" onClick={() => copyText(cliSnippet, "cli")}>
+              {copiedKey === "cli" ? "Copied" : "Copy"}
+            </button>
+          </div>
+          <pre className="doc-pre">{cliSnippet}</pre>
+        </div>
+        <div className="dialog-section">
+          <div className="dialog-subhead">
+            <span>Metrics JSON</span>
+            <button type="button" className="chip-btn" onClick={() => copyText(jsonSnippet, "json")}>
+              {copiedKey === "json" ? "Copied" : "Copy"}
+            </button>
+          </div>
+          <pre className="doc-pre">{jsonSnippet}</pre>
+        </div>
+      </dialog>
     </div>
   );
 }

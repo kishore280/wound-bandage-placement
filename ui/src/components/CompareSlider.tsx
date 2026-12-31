@@ -8,6 +8,8 @@ interface CompareSliderProps {
   onSeedClick?: (xNorm: number, yNorm: number) => void;
   seedActive?: boolean;
   seedPoint?: { xNorm: number; yNorm: number } | null;
+  overlaySrc?: string | null;
+  overlayOpacity?: number;
 }
 
 export function CompareSlider({
@@ -18,6 +20,8 @@ export function CompareSlider({
   onSeedClick,
   seedActive = false,
   seedPoint = null,
+  overlaySrc = null,
+  overlayOpacity = 0.45,
 }: CompareSliderProps) {
   const [split, setSplit] = useState(50);
   const sliderId = useId();
@@ -53,6 +57,17 @@ export function CompareSlider({
             draggable={false}
           />
         </div>
+
+        {overlaySrc && overlayOpacity > 0 && (
+          <img
+            src={overlaySrc}
+            alt=""
+            aria-hidden="true"
+            className="compare-overlay-layer"
+            style={{ opacity: overlayOpacity }}
+            draggable={false}
+          />
+        )}
 
         <span className="stage-tag tag-left">{beforeLabel}</span>
         <span className="stage-tag tag-right">{afterLabel}</span>
