@@ -7,6 +7,9 @@ Run locally with:
 from __future__ import annotations
 
 import base64
+import gc
+import os
+import threading
 import time
 from dataclasses import replace
 from pathlib import Path
@@ -16,13 +19,14 @@ import cv2
 import numpy as np
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from .bandage import render_dressing
 from .compositing import composite, estimate_light_direction, light_in_sprite_frame, ring_mask
 from .config import Settings
 from .detect import detect
+from .detect_onnx import clear_session_cache
 from .errors import BandageError
 from .geometry import (
     Placement,
@@ -42,6 +46,9 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 SAMPLES_DIR = REPO_ROOT / "samples"
 OUTPUTS_DIR = REPO_ROOT / "outputs"
 UI_DIST_DIR = REPO_ROOT / "ui" / "dist"
+LOW_MEMORY = os.environ.get("BANDAGE_LOW_MEMORY") == "1"
+MAX_SIDE = int(os.environ.get("BANDAGE_MAX_SIDE", "1400"))
+_PIPELINE_LOCK = threading.Lock()
 
 app = FastAPI(title="Wound Band-Aid Placement API", version="1.0.0")
 
@@ -109,6 +116,11 @@ def _sample_catalog() -> list[dict[str, str]]:
 @app.get("/api/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/favicon.ico")
+def favicon() -> Response:
+    return Response(status_code=204)
 
 
 @app.get("/api/samples")
@@ -290,9 +302,15 @@ def _run_traced(
     depth: np.ndarray | None = None
     mode = "FLAT"
     try:
+        if LOW_MEMORY:
+            clear_session_cache()
+            gc.collect()
         from .depth import detect_narrow_limb_wrap, estimate_depth
 
         depth = estimate_depth(work, settings.detection.onnx)
+        if LOW_MEMORY:
+            clear_session_cache()
+            gc.collect()
         wrap = detect_narrow_limb_wrap(
             depth, wound_mask, geometry.center, geometry.length, geometry.width
         )
@@ -489,10 +507,16 @@ async def api_place(
     det_cfg = base.detection
     if point_x is not None and point_y is not None:
         det_cfg = replace(det_cfg, seed_points=((float(point_x), float(point_y)),))
-    settings = base.with_overrides(render=render_cfg, placement=place_cfg, detection=det_cfg)
+    settings = base.with_overrides(
+        output_long_side=min(base.output_long_side, MAX_SIDE),
+        render=render_cfg,
+        placement=place_cfg,
+        detection=det_cfg,
+    )
 
     try:
-        payload = _run_traced(image, settings, include_variants=include_variants)
+        with _PIPELINE_LOCK:
+            payload = _run_traced(image, settings, include_variants=include_variants)
     except BandageError as err:
         return JSONResponse(
             status_code=422,
@@ -502,6 +526,10 @@ async def api_place(
                 "reason": str(err),
             },
         )
+    finally:
+        if LOW_MEMORY:
+            clear_session_cache()
+            gc.collect()
     status = 422 if payload.get("refused") else 200
     return JSONResponse(status_code=status, content=payload)
 

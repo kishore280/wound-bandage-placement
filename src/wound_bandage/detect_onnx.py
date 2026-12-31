@@ -205,7 +205,11 @@ def _session(config: OnnxConfig, spec: ModelSpec | None = None):
                 "requirements.txt)"
             ) from error
         options = ort.SessionOptions()
-        options.intra_op_num_threads = config.threads
+        low_mem = os.environ.get("BANDAGE_LOW_MEMORY") == "1"
+        options.intra_op_num_threads = 1 if low_mem else config.threads
+        if low_mem:
+            options.enable_cpu_mem_arena = False
+            options.enable_mem_pattern = False
         options.log_severity_level = 3
         _SESSIONS[key] = ort.InferenceSession(
             str(path), sess_options=options, providers=["CPUExecutionProvider"]
